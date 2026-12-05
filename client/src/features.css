@@ -1,0 +1,414 @@
+/* ==================================================================== *
+ * Verification badges, trip actions, recent trips, stop editing,
+ * print layout, and graceful degradation when the network eats the
+ * map tiles. Loaded after ui.css; uses the same tokens.
+ * ==================================================================== */
+
+/* -------------------------------------------------------------------- *
+ * Verification badges
+ * -------------------------------------------------------------------- */
+
+.verify-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.1rem 0.42rem;
+  border-radius: 999px;
+  border: 1px solid;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: help;
+}
+
+.verify-badge.is-small {
+  font-size: 0.65rem;
+  padding: 0.06rem 0.36rem;
+}
+
+.verify-badge.is-confirmed {
+  border-color: var(--success);
+  color: var(--success);
+  background: var(--surface-sunken);
+}
+
+.verify-badge.is-corrected {
+  border-color: var(--accent);
+  color: var(--accent-soft-text);
+  background: var(--accent-soft-bg);
+}
+
+/* Unverified is the one the user must not miss, so it gets the loud colour. */
+.verify-badge.is-unconfirmed {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.verify-badge.is-unchecked {
+  border-color: var(--border-strong);
+  color: var(--text-muted);
+  background: var(--surface-sunken);
+}
+
+.verify-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-top: 0.7rem;
+  padding: 0.6rem 0.8rem;
+  border-left: 3px solid var(--success);
+  border-radius: 8px;
+  background: var(--surface-sunken);
+  font-size: 0.84rem;
+}
+
+.verify-summary.has-gaps {
+  border-left-color: var(--warn);
+  background: var(--warn-bg);
+}
+
+.verify-breakdown {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.verify-warning {
+  color: var(--warn-chip-text);
+  font-size: 0.78rem;
+}
+
+/* -------------------------------------------------------------------- *
+ * Trip actions
+ * -------------------------------------------------------------------- */
+
+.trip-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.8rem;
+}
+
+.action-note {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+/* -------------------------------------------------------------------- *
+ * Recent trips
+ * -------------------------------------------------------------------- */
+
+.recent-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.recent-list {
+  list-style: none;
+  margin: 0.8rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.recent-item {
+  display: flex;
+  align-items: stretch;
+  gap: 0.4rem;
+}
+
+.recent-open {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-sunken);
+  color: var(--text);
+  text-align: left;
+}
+
+.recent-open:hover {
+  border-color: var(--accent);
+}
+
+.recent-destination {
+  font-size: 0.94rem;
+}
+
+.recent-meta {
+  color: var(--text-muted);
+  font-size: 0.79rem;
+}
+
+.recent-verify {
+  color: var(--success);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* -------------------------------------------------------------------- *
+ * Stop editing
+ * -------------------------------------------------------------------- */
+
+.stop-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.stop-remove {
+  width: 1.6rem;
+  height: 1.6rem;
+  font-size: 0.72rem;
+}
+
+.unscheduled-reason {
+  margin-top: 0.3rem;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-style: italic;
+}
+
+.unscheduled-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  margin-top: 0.5rem;
+}
+
+.unscheduled-actions-label {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.editing-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: 0.6rem;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+/* -------------------------------------------------------------------- *
+ * Degrading gracefully without the network
+ *
+ * Map tiles come from openstreetmap.org. When they fail to load Leaflet
+ * leaves the tile layer empty, which would otherwise be an unexplained
+ * blank rectangle - so the map pane carries its own background and a
+ * quiet note underneath it.
+ *
+ * Fonts need no such handling: the stack is system-ui only, with no web
+ * font to fail.
+ * -------------------------------------------------------------------- */
+
+.map-shell .map,
+.map-shell .leaflet-container {
+  background: var(--surface-sunken);
+  background-image: linear-gradient(
+      45deg,
+      var(--border) 25%,
+      transparent 25%,
+      transparent 75%,
+      var(--border) 75%
+    ),
+    linear-gradient(
+      45deg,
+      var(--border) 25%,
+      transparent 25%,
+      transparent 75%,
+      var(--border) 75%
+    );
+  background-size: 24px 24px;
+  background-position: 0 0, 12px 12px;
+  /* Faint, so real tiles sit over it without a visible grid showing through. */
+  opacity: 1;
+}
+
+/* A tile that 404s or is blocked should not render as a broken-image icon. */
+.leaflet-tile-container img {
+  background: transparent;
+}
+
+.map-offline-note {
+  margin-top: 0.4rem;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+
+/* -------------------------------------------------------------------- *
+ * Wayline wordmark tagline
+ * -------------------------------------------------------------------- */
+
+.app-tagline {
+  margin-top: 0.15rem;
+  color: var(--header-sub);
+  font-size: 0.82rem;
+  letter-spacing: 0.02em;
+}
+
+/* -------------------------------------------------------------------- *
+ * Local-language name
+ *
+ * Shown beside the English name when they differ - it is usually what the
+ * place is actually signposted as, and what resolved it in OpenStreetMap.
+ * Deliberately quiet: supporting detail, not a second title.
+ * -------------------------------------------------------------------- */
+
+.local-name {
+  margin-left: 0.4rem;
+  color: var(--text-muted);
+  font-size: 0.8em;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.local-name::before {
+  content: '(';
+}
+
+.local-name::after {
+  content: ')';
+}
+
+/* -------------------------------------------------------------------- *
+ * Print
+ *
+ * The brief asks for Print to work, which means the printed page must be
+ * the itinerary - not the app. Controls, maps, filters, the stepper and
+ * every button come off; the timeline for every day goes on, in black on
+ * white, with page breaks between days.
+ * -------------------------------------------------------------------- */
+
+@media print {
+  :root {
+    /* Force the light palette: dark mode wastes toner and prints badly. */
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --surface-raised: #ffffff;
+    --surface-sunken: #ffffff;
+    --border: #cccccc;
+    --border-strong: #999999;
+    --border-dashed: #cccccc;
+    --text: #000000;
+    --text-muted: #444444;
+    --accent: #000000;
+    --accent-soft-bg: #ffffff;
+    --accent-soft-text: #000000;
+    --warn-bg: #ffffff;
+    --danger-bg: #ffffff;
+    --shadow: none;
+  }
+
+  body {
+    background: #fff;
+    color: #000;
+    font-size: 11pt;
+  }
+
+  /* Everything interactive or decorative. */
+  .stepper,
+  .step-nav,
+  .trip-actions,
+  .theme-toggle,
+  .app-header,
+  .app-footer,
+  .form,
+  .transport-form,
+  .filter-column,
+  .filter-panel,
+  .filter-trigger,
+  .compare-drawer,
+  .recent-trips,
+  .day-tabs,
+  .day-map,
+  .stay-map-card,
+  .map-shell,
+  .toast,
+  .toast-stack,
+  .provider-status,
+  .bookings-actions,
+  .unscheduled-actions,
+  .stop-remove,
+  .btn-primary,
+  .btn-secondary,
+  .btn-icon,
+  .btn-text,
+  .handoff-section,
+  .editing-note {
+    display: none !important;
+  }
+
+  .card {
+    border: 1px solid #ccc;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0.4cm 0;
+    break-inside: avoid;
+  }
+
+  .app-main {
+    max-width: none;
+    padding: 0;
+    gap: 0.5cm;
+  }
+
+  /* The day panel only renders the active day on screen; for print we want
+     every day, so App exposes them all in a print-only block. */
+  .print-itinerary {
+    display: block !important;
+  }
+
+  .print-day {
+    break-after: page;
+    break-inside: avoid;
+    padding-bottom: 0.4cm;
+  }
+
+  .print-day:last-child {
+    break-after: auto;
+  }
+
+  .timeline-marker::after {
+    display: none;
+  }
+
+  /* Badges must survive black-and-white printing, so they keep a border and
+     lose their fill. */
+  .verify-badge,
+  .source-badge,
+  .tag {
+    border: 1px solid #666 !important;
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  a[href^='http']::after {
+    /* Printed links are useless without the target. */
+    content: ' (' attr(href) ')';
+    font-size: 8pt;
+    color: #555;
+  }
+
+  .price-disclaimer,
+  .degraded-note,
+  .verify-summary {
+    border-left: 2px solid #666;
+    background: #fff;
+  }
+}
+
+/* Hidden on screen; revealed only by the print rules above. */
+.print-itinerary {
+  display: none;
+}
