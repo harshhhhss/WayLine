@@ -607,6 +607,73 @@ export async function geocodeDestination(
   );
 }
 
+/**
+ * Destination suggestions for the planner's autocomplete.
+ *
+ * Reuses the same backend chain, rate gate and parsing as verification - this
+ * is not a second geocoder, just a different question asked of the same one.
+ * Returns a display label per result because "Kyoto" alone is ambiguous and
+ * the user needs to see which Kyoto they are choosing.
+ *
+ * @param {string} query
+ * @param {object} [options] {limit, fetchImpl, env}
+ * @returns {Promise<Array<object>>} [] when the query is too short or nothing
+ *          could be reached - never throws, because an autocomplete that
+ *          errors is worse than one that returns nothing.
+ */
+export async function suggestDestinations(
+  query,
+  { limit = 6, fetchImpl = fetch, env = process.env } = {}
+) {
+  const text = String(query ?? '').trim();
+  if (text.length < 2) return [];
+
+  let features;
+  try {
+    ({ features } = await geocodeSearch(text, {
+      limit: Math.min(10, Math.max(1, limit)),
+      fetchImpl,
+      env,
+    }));
+  } catch {
+    return [];
+  }
+
+  const seen = new Set();
+  const out = [];
+
+  for (const feature of features ?? []) {
+    const point = featureToPoint(feature);
+    if (!point || !point.name) continue;
+
+    // One entry per place: the same city can arrive as both a boundary and a
+    // node, and offering it twice looks broken.
+    const dedupeKey = `${point.name.toLowerCase()}|${point.lat.toFixed(2)}|${point.lng.toFixed(2)}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+
+    const context = [point.city, point.country]
+      .filter((part) => part && part !== point.name)
+      .join(', ');
+
+    out.push({
+      name: point.name,
+      label: context ? `${point.name}, ${context}` : point.name,
+      context,
+      lat: point.lat,
+      lng: point.lng,
+      kind: point.kind,
+      settlement: SETTLEMENT_KINDS.has(point.kind),
+    });
+
+    if (out.length >= limit) break;
+  }
+
+  // Towns and cities first: someone typing into a destination box wants a
+  // place to go, not a restaurant that shares the name.
+  return out.sort((a, b) => Number(b.settlement) - Number(a.settlement));
+}
+
 /* ------------------------------------------------------------------ *
  * Verifying one place
  * ------------------------------------------------------------------ */

@@ -221,12 +221,16 @@ export function validatePlanRequest(body = {}) {
  * POST /api/trips/plan
  * ------------------------------------------------------------------ */
 
-router.post('/plan', async (req, res, next) => {
-  const { errors, value } = validatePlanRequest(req.body);
-  if (errors.length) {
-    return res.status(400).json({ error: 'Invalid request.', details: errors });
-  }
-
+/**
+ * The plan pipeline, shared by /plan and /plan/stream.
+ *
+ * Extracted so the streaming route cannot drift from the plain one: both
+ * produce exactly the same payload, and only differ in how they deliver it.
+ *
+ * @param {object} value  a validated request
+ * @param {object} [options] {onStage} progress callback, passed to the planner
+ */
+async function buildPlan(value, { onStage } = {}) {
   const {
     cities,
     budget,
@@ -238,117 +242,197 @@ router.post('/plan', async (req, res, next) => {
     origin,
   } = value;
 
+  const plan = await planTrip(
+    { cities, budget, pace, interests, startDate, travellers },
+    onStage ? { onStage } : undefined
+  );
+
+  // Activities + food now; transport and stay are added once the user picks
+  // them in the Getting there and Stay steps.
+  const cost = summarizeCost({
+    itinerary: plan.itinerary,
+    travellers,
+    days: plan.totalDays,
+    budget,
+    budgetPerPerson,
+  });
+
+  const destination = plan.cities.map((city) => city.name).join(' → ');
+
+  const payload = {
+    destination,
+    cities: plan.cities,
+    days: plan.totalDays,
+    budget,
+    pace,
+    interests,
+    origin,
+    travellers,
+    budgetPerPerson,
+    startDate: plan.startDate,
+    endDate: plan.endDate,
+    nights: nightsForDays(plan.totalDays),
+    itinerary: plan.itinerary,
+    travelLegs: plan.travelLegs,
+    summary: plan.summary,
+    cost,
+    meta: {
+      model: process.env.GEMINI_MODEL || 'gemini-flash-lite-latest',
+      multiCity: plan.cities.length > 1,
+      // How much of this itinerary is actually backed by the gazetteer.
+      geocoding: plan.geoStats,
+      cityErrors: plan.cities
+        .filter((city) => city.error)
+        .map((city) => ({ city: city.name, error: city.error })),
+      // Per-city sanitiser stats, so bad model output is still easy to spot.
+      sanitation: plan.cities.map((city) => ({
+        city: city.name,
+        ...(city.stats ?? {}),
+      })),
+      geocodingByCity: plan.cities.map((city) => ({
+        city: city.name,
+        ...(city.geoStats ?? {}),
+      })),
+      affiliate: hasAffiliate(),
+      saved: false,
+    },
+    disclaimer:
+      'Prices and times are estimates unless badged Live. ' +
+      'Confirm on the provider site before booking.',
+  };
+
+  if (isConnected()) {
+    try {
+      const saved = await Trip.create({
+        destination,
+        cities: plan.cities.map((city) => ({
+          name: city.name,
+          days: city.days,
+          anchor: city.anchor,
+          firstDay: city.firstDay,
+          lastDay: city.lastDay,
+          startDate: city.startDate,
+          endDate: city.endDate,
+        })),
+        days: plan.totalDays,
+        budget,
+        pace,
+        interests,
+        origin,
+        travellers,
+        budgetPerPerson,
+        startDate: plan.startDate,
+        itinerary: plan.itinerary,
+        travelLegs: plan.travelLegs,
+        summary: plan.summary,
+        model: payload.meta.model,
+      });
+      payload.id = saved._id.toString();
+      payload.createdAt = saved.createdAt;
+      payload.meta.saved = true;
+    } catch (err) {
+      console.warn(`[trips] could not save trip: ${err.message}`);
+    }
+  }
+
+  return payload;
+}
+
+/** Map a planning failure onto an HTTP status and a safe message. */
+function mapPlanError(err) {
+  if (err instanceof GeminiError) {
+    return { status: err.status, error: err.message, details: err.details };
+  }
+  if (err?.status === 502 && err.cityErrors) {
+    return { status: 502, error: err.message, details: err.cityErrors };
+  }
+  // Anything else is ours, not the user's: log it, say nothing specific.
+  console.error('[trips] plan failed:', err?.stack ?? err);
+  return {
+    status: 500,
+    error: 'Something went wrong while planning this trip.',
+    details: undefined,
+  };
+}
+
+router.post('/plan', async (req, res) => {
+  const { errors, value } = validatePlanRequest(req.body);
+  if (errors.length) {
+    return res.status(400).json({ error: 'Invalid request.', details: errors });
+  }
+
   try {
-    const plan = await planTrip({
-      cities,
-      budget,
-      pace,
-      interests,
-      startDate,
-      travellers,
-    });
-
-    // Activities + food now; transport and stay are added once the user picks
-    // them in the Getting there and Stay steps.
-    const cost = summarizeCost({
-      itinerary: plan.itinerary,
-      travellers,
-      days: plan.totalDays,
-      budget,
-      budgetPerPerson,
-    });
-
-    const destination = plan.cities.map((city) => city.name).join(' → ');
-
-    const payload = {
-      destination,
-      cities: plan.cities,
-      days: plan.totalDays,
-      budget,
-      pace,
-      interests,
-      origin,
-      travellers,
-      budgetPerPerson,
-      startDate: plan.startDate,
-      endDate: plan.endDate,
-      nights: nightsForDays(plan.totalDays),
-      itinerary: plan.itinerary,
-      travelLegs: plan.travelLegs,
-      summary: plan.summary,
-      cost,
-      meta: {
-        model: process.env.GEMINI_MODEL || 'gemini-flash-lite-latest',
-        multiCity: plan.cities.length > 1,
-        // How much of this itinerary is actually backed by the gazetteer.
-        geocoding: plan.geoStats,
-        cityErrors: plan.cities
-          .filter((city) => city.error)
-          .map((city) => ({ city: city.name, error: city.error })),
-        // Per-city sanitiser stats, so bad model output is still easy to spot.
-        sanitation: plan.cities.map((city) => ({
-          city: city.name,
-          ...(city.stats ?? {}),
-        })),
-        geocodingByCity: plan.cities.map((city) => ({
-          city: city.name,
-          ...(city.geoStats ?? {}),
-        })),
-        affiliate: hasAffiliate(),
-        saved: false,
-      },
-      disclaimer:
-        'Prices and times are estimates unless badged Live. ' +
-        'Confirm on the provider site before booking.',
-    };
-
-    if (isConnected()) {
-      try {
-        const saved = await Trip.create({
-          destination,
-          cities: plan.cities.map((city) => ({
-            name: city.name,
-            days: city.days,
-            anchor: city.anchor,
-            firstDay: city.firstDay,
-            lastDay: city.lastDay,
-            startDate: city.startDate,
-            endDate: city.endDate,
-          })),
-          days: plan.totalDays,
-          budget,
-          pace,
-          interests,
-          origin,
-          travellers,
-          budgetPerPerson,
-          startDate: plan.startDate,
-          itinerary: plan.itinerary,
-          travelLegs: plan.travelLegs,
-          summary: plan.summary,
-          model: payload.meta.model,
-        });
-        payload.id = saved._id.toString();
-        payload.createdAt = saved.createdAt;
-        payload.meta.saved = true;
-      } catch (err) {
-        console.warn(`[trips] could not save trip: ${err.message}`);
-      }
-    }
-
-    return res.status(201).json(payload);
+    return res.status(201).json(await buildPlan(value));
   } catch (err) {
-    if (err instanceof GeminiError) {
-      return res
-        .status(err.status)
-        .json({ error: err.message, details: err.details });
-    }
-    if (err?.status === 502 && err.cityErrors) {
-      return res
-        .status(502)
-        .json({ error: err.message, details: err.cityErrors });
-    }
-    return next(err);
+    const mapped = mapPlanError(err);
+    return res
+      .status(mapped.status)
+      .json({ error: mapped.error, details: mapped.details });
+  }
+});
+
+/* ------------------------------------------------------------------ *
+ * POST /api/trips/plan/stream
+ *
+ * The same pipeline as /plan, but reporting progress as it goes.
+ *
+ * NDJSON over a POST rather than Server-Sent Events: EventSource is GET-only
+ * and cannot carry a request body, so SSE would mean POSTing to create a job,
+ * storing it, then opening a second connection to watch it. Streaming the
+ * response of the POST itself needs no job store and cancels cleanly when the
+ * client aborts the fetch.
+ *
+ * Each line is one JSON object:
+ *   {"stage":"suggesting","city":"Kyoto"}
+ *   {"stage":"verifying","city":"Kyoto","total":15}
+ *   {"stage":"scheduling","city":"Kyoto","verified":14}
+ *   {"result":{ ...the same payload /plan returns... }}
+ *   {"error":"...","status":503}
+ *
+ * The stages are emitted by the planner as it actually reaches them - there
+ * are no timers and nothing is simulated.
+ * ------------------------------------------------------------------ */
+
+router.post('/plan/stream', async (req, res) => {
+  const { errors, value } = validatePlanRequest(req.body);
+  if (errors.length) {
+    return res.status(400).json({ error: 'Invalid request.', details: errors });
+  }
+
+  res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  /**
+   * Client-disconnect detection.
+   *
+   * This must listen on the RESPONSE, not the request. Node emits 'close' on
+   * `req` as soon as the request body stream ends - which, for a POST whose
+   * body Express has already parsed, is immediately. Listening there marked
+   * every stream as aborted after the first line and silently dropped the
+   * rest.
+   */
+  let aborted = false;
+  res.on('close', () => {
+    aborted = true;
+  });
+
+  const send = (payload) => {
+    if (aborted || res.writableEnded) return;
+    res.write(`${JSON.stringify(payload)}\n`);
+  };
+
+  try {
+    const payload = await buildPlan(value, {
+      onStage: (stage, detail) => send({ stage, ...detail }),
+    });
+    send({ result: payload });
+  } catch (err) {
+    const mapped = mapPlanError(err);
+    send({ error: mapped.error, status: mapped.status, details: mapped.details });
+  } finally {
+    if (!res.writableEnded) res.end();
   }
 });
 

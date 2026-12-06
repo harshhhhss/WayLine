@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { planTrip, rescheduleTrip } from './api.js';
+import { planTripStream, rescheduleTrip } from './api.js';
 import { dayColor, formatDate, formatMinutes, formatMoney } from './dayColors.js';
 
 import TripForm from './components/TripForm.jsx';
@@ -15,7 +15,9 @@ import StayPanel from './components/StayPanel.jsx';
 import CostSummary from './components/CostSummary.jsx';
 import BookingsChecklist from './components/BookingsChecklist.jsx';
 import TravelDayCard from './components/TravelDayCard.jsx';
-import ThemeToggle from './components/ThemeToggle.jsx';
+import AppShell from './components/AppShell.jsx';
+import Landing from './components/landing/Landing.jsx';
+import PlanProgress from './components/PlanProgress.jsx';
 import TripActions from './components/TripActions.jsx';
 import RecentTrips, { useRecentTrips } from './components/RecentTrips.jsx';
 import { VerifySummary } from './components/VerifyBadge.jsx';
@@ -40,6 +42,21 @@ export default function App() {
   const [legFocus, setLegFocus] = useState(null);
   const [editing, setEditing] = useState(false);
 
+  /**
+   * Which screen is showing.
+   *   home     the landing page
+   *   planning the live progress screen
+   *   trip     the planned itinerary
+   *   trips    saved trips
+   */
+  const [view, setView] = useState('home');
+  const [planStage, setPlanStage] = useState(null);
+  const [planDetail, setPlanDetail] = useState(null);
+  const [planError, setPlanError] = useState(null);
+  /** Kept so "Try again" can replay the exact same request. */
+  const lastRequest = useRef(null);
+  const abortRef = useRef(null);
+
   // Recent trips live in localStorage, so they survive a reload.
   const recent = useRecentTrips();
 
@@ -61,20 +78,62 @@ export default function App() {
     setBudgetPerPerson(trip.budgetPerPerson ?? null);
   }, [trip]);
 
+  /**
+   * Plan a trip, following the server's real stages.
+   *
+   * The progress screen is driven entirely by what the stream reports, and
+   * Cancel aborts the fetch - which closes the stream server-side rather than
+   * leaving it running for a result nobody will read.
+   */
   async function handlePlan(payload) {
+    lastRequest.current = payload;
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError('');
+    setPlanError(null);
+    setPlanStage(null);
+    setPlanDetail(null);
+    setView('planning');
+
     try {
-      const result = await planTrip(payload);
+      const result = await planTripStream(payload, {
+        signal: controller.signal,
+        onStage: (stage, detail) => {
+          setPlanStage(stage);
+          setPlanDetail(detail);
+        },
+      });
+
       setTrip(result);
       recent.remember(result);
       setStep('transport');
+      setView('trip');
     } catch (err) {
-      setError(err.message);
+      if (err.name === 'AbortError') {
+        // The user cancelled; go back to where they started, quietly.
+        setView('home');
+        return;
+      }
+      setPlanError(err);
       setTrip(null);
     } finally {
       setLoading(false);
+      abortRef.current = null;
     }
+  }
+
+  function cancelPlanning() {
+    abortRef.current?.abort();
+    setView('home');
+  }
+
+  function openTrip(record) {
+    setTrip(record);
+    setStep('transport');
+    setView('trip');
   }
 
   /** Cost recalculated from the picks, without another round trip. */
@@ -186,25 +245,78 @@ export default function App() {
   const travelLegs = trip?.travelLegs ?? [];
   const firstCity = trip?.cities?.[0];
 
-  return (
-    <div className="app">
-      <header className="app-header">
-        <div className="app-header-inner">
-          <div className="app-header-top">
-            <h1>
-              <span aria-hidden="true">🧭</span> Wayline
-            </h1>
-            <p className="app-tagline">Plan the route. Check the facts.</p>
-            <ThemeToggle />
+  /* ------------------------------ landing ------------------------------ */
+  if (view === 'home') {
+    return (
+      <AppShell view="plan" onNavigate={(next) => setView(next === 'trips' ? 'trips' : 'home')}>
+        <Landing
+          onPlan={handlePlan}
+          recentCount={recent.trips.length}
+          onViewTrips={() => setView('trips')}
+        />
+        {recent.trips.length ? (
+          <div className="wl-section">
+            <RecentTrips
+              trips={recent.trips}
+              onOpen={openTrip}
+              onForget={recent.forget}
+              onClear={recent.clear}
+            />
           </div>
-          <p>
-            An LLM suggests the places. A deterministic optimizer decides the
-            order, the clock and the route. We search and compare transport and
-            stays, then hand you to the provider to book.
-          </p>
-        </div>
-      </header>
+        ) : null}
+      </AppShell>
+    );
+  }
 
+  /* ----------------------------- planning ----------------------------- */
+  if (view === 'planning') {
+    return (
+      <AppShell view="plan" onNavigate={() => setView('home')}>
+        <PlanProgress
+          destination={lastRequest.current?.cities?.[0]?.name}
+          stage={planStage}
+          detail={planDetail}
+          error={planError}
+          onCancel={cancelPlanning}
+          onRetry={() => handlePlan(lastRequest.current)}
+          onEdit={() => setView('home')}
+        />
+      </AppShell>
+    );
+  }
+
+  /* ---------------------------- saved trips ---------------------------- */
+  if (view === 'trips') {
+    return (
+      <AppShell view="trips" onNavigate={(next) => setView(next === 'trips' ? 'trips' : 'home')}>
+        <div className="wl-page">
+          <h1 className="wl-section-title">My trips</h1>
+          <p className="wl-section-sub">
+            Saved in this browser. Opening one costs no new model call.
+          </p>
+          <div style={{ marginTop: 'var(--space-5)' }}>
+            {recent.trips.length ? (
+              <RecentTrips
+                trips={recent.trips}
+                onOpen={openTrip}
+                onForget={recent.forget}
+                onClear={recent.clear}
+              />
+            ) : (
+              <p className="intro-note">
+                No saved trips yet. Plan one and it will appear here.
+              </p>
+            )}
+          </div>
+        </div>
+      </AppShell>
+    );
+  }
+
+  /* ------------------------------- trip -------------------------------- */
+  return (
+    <AppShell view="plan" onNavigate={(next) => setView(next === 'trips' ? 'trips' : 'home')}>
+      <div className="app">
       <main className="app-main">
         <Stepper active={step} onSelect={setStep} enabled={Boolean(trip)} />
 
@@ -219,34 +331,13 @@ export default function App() {
         >
           {step === 'plan' ? (
             <>
+              {/* The multi-city form still lives here; the landing page covers
+                  the common single-destination case. */}
               <TripForm onSubmit={handlePlan} loading={loading} />
-
-              {loading ? (
-                <div className="card loading-card" aria-live="polite">
-                  <span className="spinner spinner-lg" aria-hidden="true" />
-                  <div>
-                    <strong>Finding places and building your schedule…</strong>
-                    <p>
-                      Asking the model for candidates, filtering out bad data,
-                      then clustering and routing each day.
-                    </p>
-                  </div>
-                </div>
-              ) : null}
-
-              {!loading && !trip ? (
-                <p className="intro-note">
-                  Enter a destination above to generate a day-by-day itinerary
-                  with a map. Add more cities for a multi-city trip.
-                </p>
-              ) : null}
 
               <RecentTrips
                 trips={recent.trips}
-                onOpen={(record) => {
-                  setTrip(record);
-                  setStep('transport');
-                }}
+                onOpen={openTrip}
                 onForget={recent.forget}
                 onClear={recent.clear}
               />
@@ -538,19 +629,15 @@ export default function App() {
             </p>
           </section>
         ) : null}
+        {/* The shell's footer carries the data-source credits and the
+            honesty note, so the old in-page footer would only repeat them.
+            What is left here is specific to a planned itinerary. */}
+        <p className="app-scheduling-note">
+          Times assume 09:00–19:00 days with a 60 minute lunch break. Distances
+          and travel times are straight-line estimates, not routed.
+        </p>
       </main>
-
-      <footer className="app-footer">
-        <p>
-          Map and stay data &copy; OpenStreetMap contributors · Times assume
-          09:00–19:00 days with a 60 minute lunch break · All prices in INR and
-          estimated unless badged Live.
-        </p>
-        <p className="footer-legal">
-          We search and compare only. We never take payment or issue tickets —
-          every booking happens on the provider&rsquo;s own site under their terms.
-        </p>
-      </footer>
-    </div>
+      </div>
+    </AppShell>
   );
 }

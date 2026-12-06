@@ -281,6 +281,14 @@
   content: ')';
 }
 
+.app-scheduling-note {
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+}
+
 /* -------------------------------------------------------------------- *
  * Print
  *

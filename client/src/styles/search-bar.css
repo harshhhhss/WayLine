@@ -1,0 +1,259 @@
+/* ==================================================================== *
+ * The hero search bar
+ *
+ * WHY THIS FILE EXISTS
+ * Three fields in the bar - the destination combobox, the date range picker
+ * and the traveller stepper - are deliberately hand-rolled rather than taken
+ * from a component library, because their keyboard and ARIA behaviour is
+ * specific and hard-won. They came with their own chrome: each is a labelled
+ * box with its own border, which is right on a standalone form and wrong
+ * inside a segmented bar, where it reads as four nested boxes.
+ *
+ * So this sheet restyles them FOR THIS CONTEXT ONLY, scoped under
+ * `.wl-searchbar`. Nothing here changes markup or behaviour - it strips the
+ * borders, shrinks the labels and lets the bar's own dividers do the
+ * separating. The components keep their original appearance everywhere else.
+ *
+ * It lives in the `components` layer, which sits above `legacy` in
+ * index.css, so these rules win over ui-kit.css without needing `!important`
+ * or a specificity fight.
+ * ==================================================================== */
+
+@layer components {
+  /* ------------------------------ the bar ------------------------------ */
+
+  .wl-searchbar {
+    display: grid;
+    /* Mobile: one field per row, the button last and full width. */
+    grid-template-columns: 1fr;
+  }
+
+  @media (min-width: 880px) {
+    .wl-searchbar {
+      /*
+       * Desktop: destination gets the most room because it is the field
+       * people type into, dates the next most because the trigger carries a
+       * whole sentence ("12 Dec to 15 Dec - 4 days"), and travellers only
+       * needs to fit a stepper. The button is sized by its label, which
+       * changes per tab, so it is `auto` rather than a fixed width.
+       */
+      grid-template-columns:
+        minmax(0, 2.2fr) minmax(0, 1.7fr) minmax(0, 0.9fr)
+        auto;
+      align-items: stretch;
+    }
+  }
+
+  .wl-bar-cell {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    padding: 0.625rem 0.875rem;
+  }
+
+  /* Dividers, drawn as borders on the cell rather than as separate
+     elements so they cannot drift out of alignment. */
+  .wl-bar-cell + .wl-bar-cell {
+    border-top: 1px solid var(--border);
+  }
+
+  @media (min-width: 880px) {
+    .wl-bar-cell + .wl-bar-cell {
+      border-top: 0;
+      border-left: 1px solid var(--border);
+    }
+
+    .wl-bar-cell--go {
+      /* The button is an action, not a field: no divider in front of it,
+         and it gets a touch more breathing room. */
+      border-left: 0;
+      padding: 0.625rem 0.75rem;
+      min-width: 13.5rem;
+    }
+  }
+
+  /* --------------------------- shared chrome --------------------------- */
+
+  /*
+   * The labels become small capitals above the value, which is the
+   * category convention for a segmented bar and reads as a column heading
+   * rather than as a form label.
+   */
+  .wl-searchbar .wui-label {
+    display: block;
+    margin: 0 0 0.125rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  /* Strip the box from every field: the bar provides the container. */
+  .wl-searchbar .wui-control,
+  .wl-searchbar .dest-control,
+  .wl-searchbar .drp-trigger,
+  .wl-searchbar .nstep {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    border-radius: var(--radius-sm);
+    min-height: 2rem;
+    padding: 0;
+    width: 100%;
+  }
+
+  /*
+   * The input needs stripping separately from its wrapper: ui-kit.css puts
+   * the border, the radius and the raised background on `.wui-input` itself,
+   * not on `.wui-control`. Missing this left the destination field drawn as
+   * a box while Dates and Travellers beside it were borderless.
+   */
+  .wl-searchbar .wui-input,
+  .wl-searchbar .dest-input {
+    padding: 0;
+    height: 2rem;
+    font-size: 0.9375rem;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .wl-searchbar .wui-input:hover:not(:disabled),
+  .wl-searchbar .dest-input:hover:not(:disabled) {
+    border-color: transparent;
+  }
+
+  /*
+   * The search icon inside the destination field goes: the submit button
+   * already carries one, and two magnifying glasses in one bar is noise.
+   */
+  .wl-searchbar .dest-control .wui-control-icon {
+    display: none;
+  }
+
+  .wl-searchbar .dest-control.has-icon .wui-input,
+  .wl-searchbar .dest-control.has-icon .dest-input {
+    padding-left: 0;
+  }
+
+  /*
+   * Focus is drawn on the CELL, not on the field, so the whole segment
+   * lights up. A ring around a borderless input inside a bordered cell
+   * looks like a mistake.
+   */
+  .wl-searchbar .wui-input:focus,
+  .wl-searchbar .dest-input:focus,
+  .wl-searchbar .drp-trigger:focus,
+  .wl-searchbar .drp-trigger:focus-visible {
+    outline: 0;
+    box-shadow: none;
+  }
+
+  .wl-bar-cell:focus-within {
+    background: var(--surface-sunken);
+  }
+
+  .wl-bar-cell:focus-within::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-sm);
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+    pointer-events: none;
+  }
+
+  /* The button cell must not draw the focus plate behind the button. */
+  .wl-bar-cell--go:focus-within {
+    background: transparent;
+  }
+
+  .wl-bar-cell--go:focus-within::after {
+    display: none;
+  }
+
+  /* --------------------------- date trigger --------------------------- */
+
+  .wl-searchbar .drp-trigger {
+    justify-content: flex-start;
+    gap: 0.375rem;
+    color: var(--text);
+  }
+
+  .wl-searchbar .drp-value {
+    font-size: 0.9375rem;
+  }
+
+  /* "Optional" is true but it is noise in a four-field bar - the empty
+     state of the trigger already says the dates are not set. */
+  .wl-searchbar .drp-optional {
+    display: none;
+  }
+
+  /* ----------------------------- stepper ------------------------------ */
+
+  .wl-searchbar .nstep {
+    justify-content: space-between;
+    gap: 0.25rem;
+  }
+
+  .wl-searchbar .nstep-btn {
+    width: 1.875rem;
+    height: 1.875rem;
+    min-width: 0;
+    min-height: 0;
+    border-radius: var(--radius-sm);
+  }
+
+  .wl-searchbar .nstep-value {
+    font-size: 0.9375rem;
+    min-width: 1.5rem;
+  }
+
+  /* ---------------------------- popovers ------------------------------ */
+
+  /*
+   * Both popovers have to escape the card. The search bar sits on top of
+   * the hero photograph, and the sections below it establish their own
+   * stacking, so without a z-index the suggestion list renders UNDER the
+   * "How Wayline works" cards.
+   */
+  .wl-searchbar .dest-list,
+  .wl-searchbar .drp-popover {
+    z-index: 60;
+  }
+
+  .wl-searchbar .dest-field,
+  .wl-searchbar .drp-field {
+    position: static;
+  }
+
+  .wl-searchbar .dest-list {
+    left: 0.5rem;
+    right: 0.5rem;
+    top: calc(100% - 0.25rem);
+  }
+
+  /*
+   * The inline error would push the whole bar taller as you type, so it
+   * floats just below its own cell instead. The bar keeps one height.
+   */
+  .wl-searchbar .wui-error {
+    position: absolute;
+    top: calc(100% - 0.375rem);
+    left: 0.875rem;
+    right: 0.875rem;
+    margin: 0;
+    z-index: 40;
+    border-radius: var(--radius-sm);
+    background: var(--danger-bg);
+    color: var(--danger-text);
+    padding: 0.25rem 0.5rem;
+    font-size: 0.75rem;
+    box-shadow: var(--shadow-card);
+  }
+}

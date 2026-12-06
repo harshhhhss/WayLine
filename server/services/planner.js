@@ -41,9 +41,11 @@ const CANDIDATE_BUFFER = 3;
  * @param {object} shared {budget, pace, interests}
  * @param {Function} suggest  injected LLM call, for testability
  */
-async function planCity(city, shared, suggest, verify) {
+async function planCity(city, shared, suggest, verify, onStage) {
   const perDay = stopsPerDay(shared.pace);
   const count = city.days * perDay + CANDIDATE_BUFFER;
+
+  onStage('suggesting', { city: city.name });
 
   const raw = await suggest({
     destination: city.name,
@@ -74,10 +76,14 @@ async function planCity(city, shared, suggest, verify) {
   // step is behind ONE injectable seam - otherwise a test that stubs the
   // verifier still reaches the network for the destination lookup, which is
   // exactly what made the suite hang.
+  onStage('verifying', { city: city.name, total: places.length });
+
   const verified = await verify(places, {
     destination: city.name,
     fallbackAnchor: stats.anchor,
   });
+
+  onStage('scheduling', { city: city.name, verified: verified.stats.verified });
 
   return {
     name: city.name,
@@ -123,13 +129,13 @@ function summarize(days) {
  */
 export async function planTrip(
   { cities, budget, pace, interests, startDate = '', travellers = 1 },
-  { suggest = suggestPlaces, verify = geocodePlaces } = {}
+  { suggest = suggestPlaces, verify = geocodePlaces, onStage = () => {} } = {}
 ) {
   const shared = { budget, pace, interests };
 
   // Concurrent, isolated: one city's failure must not lose the others.
   const settled = await Promise.allSettled(
-    cities.map((city) => planCity(city, shared, suggest, verify))
+    cities.map((city) => planCity(city, shared, suggest, verify, onStage))
   );
 
   const planned = settled.map((entry, index) =>

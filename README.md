@@ -188,12 +188,30 @@ cd client && npm run preview
 | **LLM** | Google Gemini via its REST API, `responseMimeType: application/json`. No SDK. |
 | **Geocoding** | Photon, with Nominatim (OpenStreetMap) as a fallback. Both keyless and free; Nominatim is rate-limited to 1 request/second as its policy requires. |
 | **Database** | MongoDB via Mongoose — **optional**. Without it, planning is unchanged and the bookings checklist lives in `localStorage`. |
-| **Client** | React 18 + Vite 6, plain CSS with design tokens and full dark mode. No UI framework, no CSS-in-JS. |
+| **Photographs** | Wikimedia Commons, via its own API. Only freely-licensed files are used — anything non-commercial, no-derivatives or unlicensed is refused rather than shown — and every image carries its author and licence on screen. Nothing is copied into this repository and nothing is hotlinked from anywhere else. |
+| **Client** | React 18 + Vite 6, Tailwind CSS 4 with shadcn-style components over Radix primitives, design tokens and full dark mode. |
 | **Maps** | Leaflet + react-leaflet over OpenStreetMap tiles. No map API key. |
 | **Tests** | `node:test` and `node:assert` only — no Jest, no Vitest. Browser behaviour is checked with Playwright. |
 
 Everything the app depends on at runtime is either free and keyless (Photon,
-Nominatim, OSM tiles) or your own Gemini key. There are no paid APIs.
+Nominatim, OSM tiles, Wikimedia Commons) or your own Gemini key. There are no
+paid APIs.
+
+### Attribution
+
+Two obligations, both met in the product rather than in this file. Place data
+comes from OpenStreetMap under the ODbL and is credited in the footer of every
+page. Photographs come from Wikimedia Commons under CC BY and CC BY-SA, which
+require naming the author and the licence wherever the image appears — so the
+credit is rendered by the image component itself and a page cannot show one of
+these photographs without it.
+
+The landing page's photographs are resolved once and committed as data
+(`client/src/data/photos.json`). Regenerate them with:
+
+```bash
+cd server && node scripts/build-photo-manifest.mjs
+```
 
 ## Project layout
 

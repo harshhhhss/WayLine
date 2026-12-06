@@ -1,0 +1,220 @@
+/* ==================================================================== *
+ * Wayline stylesheet entry
+ *
+ * Everything the app loads comes through here, in explicit cascade
+ * layers. That ordering is the whole point of this file, so it is worth
+ * stating plainly:
+ *
+ *   theme       Tailwind's generated custom properties.
+ *   base        Tailwind's preflight reset.
+ *   legacy      The hand-written stylesheets from before the redesign.
+ *   components  shadcn-style component classes.
+ *   utilities   Tailwind utilities.
+ *
+ * `legacy` sits ABOVE `base` on purpose. Those sheets were written
+ * against their own reset, so letting preflight win over them would
+ * reflow the pages that have not been rebuilt yet. It sits BELOW
+ * `utilities` for the mirror-image reason: the rebuilt pages are written
+ * in utilities, and a utility must beat a leftover element selector like
+ * `h1 { font-size: ... }`.
+ *
+ * Note that an UNLAYERED rule beats every layer, so nothing in this app
+ * should be unlayered - which is why even the legacy sheets are imported
+ * with `layer()` rather than plainly.
+ * ==================================================================== */
+
+@layer theme, base, legacy, components, utilities;
+
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/preflight.css' layer(base);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+/* Self-hosted variable faces: latin subset, upright only, 76 KB total.
+   Declared by hand rather than imported from the @fontsource packages,
+   which would bundle every script's subset (276 KB). */
+@import './styles/fonts.css' layer(legacy);
+
+@import 'leaflet/dist/leaflet.css' layer(legacy);
+@import './styles.css' layer(legacy);
+@import './ui.css' layer(legacy);
+@import './features.css' layer(legacy);
+
+/* Loaded after the three above so the Wayline palette re-skins them. */
+@import './styles/tokens.css' layer(legacy);
+@import './styles/ui-kit.css' layer(legacy);
+
+/*
+ * These two still carry the rules for components that were kept rather than
+ * replaced - the destination combobox, the date range picker, the traveller
+ * stepper, the planning progress panel and the skip link. They also still
+ * contain the rules for the OLD landing page, which no longer matches
+ * anything. That dead weight is measured and left for Phase B, when the trip
+ * page is rebuilt and the whole of both sheets can be retired at once.
+ */
+@import './styles/landing.css' layer(legacy);
+@import './styles/landing-polish.css' layer(legacy);
+
+/* Restyles the kept fields for life inside the hero search bar. It must sit
+   above `legacy` to win; the file declares `@layer components` itself, so no
+   `layer()` is needed - and adding one here would nest it as
+   `components.components` for no benefit. */
+@import './styles/search-bar.css';
+
+/* ==================================================================== *
+ * Theme
+ *
+ * Two kinds of entry below.
+ *
+ * `@theme` holds the raw ramps - fixed hex values that never change
+ * between light and dark. These generate utilities like `bg-ink-600`.
+ *
+ * `@theme inline` holds the semantic names, each pointing at a plain
+ * custom property defined in tokens.css. `inline` matters: without it
+ * Tailwind would copy the value at build time and freeze it, so the
+ * light value would survive into dark mode. With it, the utility emits
+ * `var(--surface)` and follows whatever the theme sets.
+ *
+ * tokens.css is therefore still the single source of truth for which
+ * colour is in use; this block only exposes it to Tailwind.
+ * ==================================================================== */
+
+@theme {
+  /* ---------------------------- Ink Blue --------------------------- */
+  /* Primary. Carries actions and active states, nothing else. */
+  --color-ink-50: #eef4fd;
+  --color-ink-100: #d8e6fb;
+  --color-ink-200: #b4cef6;
+  --color-ink-300: #85afef;
+  --color-ink-400: #578ce3;
+  --color-ink-500: #2f6fd0;
+  --color-ink-600: #2459ad;
+  --color-ink-700: #1e478b;
+  --color-ink-800: #1a3b71;
+  --color-ink-900: #16305c;
+
+  /* ---------------------------- Neutrals --------------------------- */
+  --color-slate-0: #ffffff;
+  --color-slate-25: #fbfcfd;
+  --color-slate-50: #f6f8fa;
+  --color-slate-100: #eef1f5;
+  --color-slate-200: #e0e5ec;
+  --color-slate-300: #c8d0da;
+  --color-slate-400: #9aa6b5;
+  --color-slate-500: #6f7d8f;
+  --color-slate-600: #556273;
+  --color-slate-700: #3d4857;
+  --color-slate-800: #27303c;
+  --color-slate-900: #171d26;
+  --color-slate-950: #0d1117;
+
+  /* --------------------------- Semantic ---------------------------- *
+   * Fixed by the brief and not up for reinterpretation: these two mean
+   * "checked" and "estimated" everywhere in the product, so they are
+   * the same colour in every theme and may not be used decoratively.
+   * ------------------------------------------------------------------ */
+  --color-verified: #11845c;
+  --color-verified-soft: #d7f2e6;
+  --color-estimate: #b8740a;
+  --color-estimate-soft: #ffedc9;
+  --color-flag: #c0392f;
+  --color-flag-soft: #fde8e6;
+
+  /* -------------------------- Terracotta --------------------------- *
+   * Secondary accent. Permitted ONLY on photographic overlays, where a
+   * blue accent disappears into the sky. It must never carry meaning -
+   * if a colour tells the user something, it is one of the three above.
+   * ------------------------------------------------------------------ */
+  --color-terracotta-400: #d9775a;
+  --color-terracotta-500: #c45c3e;
+  --color-terracotta-600: #a44930;
+
+  /* ----------------------------- Type ------------------------------ */
+  --font-display: 'Plus Jakarta Sans Variable', 'Segoe UI', system-ui,
+    -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+
+  /* ----------------------------- Radii ----------------------------- *
+   * Capped at 12px by the brief, so the scale simply stops there.
+   * ------------------------------------------------------------------ */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+
+  /* --------------------------- Elevation --------------------------- *
+   * Two steps, both nearly invisible. The content is photographs and
+   * numbers; chrome that competes with either makes it harder to read.
+   * ------------------------------------------------------------------ */
+  --shadow-card: 0 1px 2px rgba(13, 17, 23, 0.06),
+    0 2px 8px -4px rgba(13, 17, 23, 0.1);
+  --shadow-raised: 0 2px 4px rgba(13, 17, 23, 0.05),
+    0 12px 32px -12px rgba(13, 17, 23, 0.2);
+
+  /* ---------------------------- Layout ----------------------------- */
+  --container-content: 1200px;
+}
+
+@theme inline {
+  /* These follow the active theme; see the note above about `inline`. */
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-sunken: var(--surface-sunken);
+  --color-inset: var(--surface-inset);
+  --color-fg: var(--text);
+  --color-muted: var(--text-muted);
+  --color-subtle: var(--text-subtle);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-primary: var(--accent);
+  --color-primary-strong: var(--accent-strong);
+  --color-primary-soft: var(--accent-soft-bg);
+  --color-primary-soft-fg: var(--accent-soft-text);
+  --color-on-primary: var(--brand-contrast);
+}
+
+/* -------------------------------------------------------------------- *
+ * The `dark:` variant
+ *
+ * Tailwind's default is `prefers-color-scheme` alone, which would ignore
+ * the theme toggle. These two selectors mirror tokens.css exactly: the
+ * system preference applies unless the user has forced light, and an
+ * explicit `dark` always applies.
+ * -------------------------------------------------------------------- */
+
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    &:where(
+        :root:not([data-theme='light']),
+        :root:not([data-theme='light']) *
+      ) {
+      @slot;
+    }
+  }
+  &:where(:root[data-theme='dark'], :root[data-theme='dark'] *) {
+    @slot;
+  }
+}
+
+/* -------------------------------------------------------------------- *
+ * Focus
+ *
+ * One ring, defined once, applied by the `wl-focus` utility below rather
+ * than repeated as a four-utility incantation on every interactive
+ * element. Keyboard-only: a mouse click should not light anything up.
+ * -------------------------------------------------------------------- */
+
+@utility wl-focus {
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
+}
+
+/* Numeric columns - times, distances, prices - must not jitter as the
+   digits change. */
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}

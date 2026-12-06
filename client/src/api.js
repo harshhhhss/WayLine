@@ -56,6 +56,104 @@ export function downloadItineraryCalendar(tripName, items) {
   return downloadIcs('/api/trips/itinerary.ics', tripName, items, 'itinerary');
 }
 
+export function suggestDestinations(query, { limit = 6, signal } = {}) {
+  const params = new URLSearchParams({ q: query, limit: String(limit) });
+  return request(`/api/places/suggest?${params.toString()}`, { signal });
+}
+
+/**
+ * Plan a trip, reporting the server's real stages as they happen.
+ *
+ * Reads an NDJSON stream rather than waiting for one big response, so the
+ * progress shown is the pipeline actually reaching each step - there are no
+ * timers and nothing is simulated. Verification in particular can take tens
+ * of seconds because the gazetteer is rate limited, and the user deserves to
+ * see that it is working rather than a spinner.
+ *
+ * @param {object} payload the plan request
+ * @param {object} handlers {onStage, signal}
+ * @returns {Promise<object>} the finished trip
+ */
+export async function planTripStream(payload, { onStage, signal } = {}) {
+  let response;
+  try {
+    response = await fetch('/api/trips/plan/stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal,
+    });
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+    throw new Error(
+      'Could not reach the server. Is it running on port 5000? (cd server && npm run dev)'
+    );
+  }
+
+  // A validation failure comes back as ordinary JSON, not a stream.
+  if (!response.ok) {
+    const text = await response.text();
+    let data = null;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      /* non-JSON error page */
+    }
+    const detail = Array.isArray(data?.details)
+      ? ` ${data.details.map((d) => d.error ?? d).join(' ')}`
+      : '';
+    throw new Error(
+      `${data?.error || `Request failed with status ${response.status}.`}${detail}`
+    );
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let result = null;
+  let failure = null;
+
+  // Read line-delimited JSON. A chunk can split a line anywhere, so the
+  // remainder is carried over rather than parsed.
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+
+    let newline;
+    while ((newline = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, newline).trim();
+      buffer = buffer.slice(newline + 1);
+      if (!line) continue;
+
+      let message;
+      try {
+        message = JSON.parse(line);
+      } catch {
+        continue; // a malformed line should not abandon the stream
+      }
+
+      if (message.stage) onStage?.(message.stage, message);
+      else if (message.result) result = message.result;
+      else if (message.error) failure = message;
+    }
+  }
+
+  if (failure) {
+    const error = new Error(failure.error);
+    error.status = failure.status;
+    error.retryable = failure.status === 503 || failure.status === 429;
+    throw error;
+  }
+
+  if (!result) {
+    throw new Error('The server closed the connection before the plan was ready.');
+  }
+
+  return result;
+}
+
 export function planTrip(payload) {
   return post('/api/trips/plan', payload);
 }

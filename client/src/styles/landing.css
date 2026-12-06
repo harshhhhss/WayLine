@@ -1,0 +1,549 @@
+/* ==================================================================== *
+ * Landing page, destination autocomplete and the planning screen.
+ * ==================================================================== */
+
+/* -------------------------------------------------------------------- *
+ * Hero
+ * -------------------------------------------------------------------- */
+
+.wl-hero {
+  position: relative;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+  background:
+    radial-gradient(
+      ellipse 70% 60% at 12% -10%,
+      color-mix(in srgb, var(--accent) 16%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 50% 50% at 92% 8%,
+      color-mix(in srgb, var(--highlight) 13%, transparent),
+      transparent 70%
+    ),
+    var(--bg);
+}
+
+.wl-hero-inner {
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: var(--space-16) var(--space-5) var(--space-12);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 27rem);
+  gap: var(--space-12);
+  align-items: start;
+}
+
+.wl-hero-copy {
+  padding-top: var(--space-2);
+}
+
+.wl-hero-title {
+  margin-top: var(--space-5);
+  font-size: var(--text-hero);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.03em;
+}
+
+.wl-hero-title-accent {
+  color: var(--accent);
+}
+
+.wl-hero-sub {
+  margin-top: var(--space-4);
+  max-width: 44ch;
+  color: var(--text-muted);
+  font-size: var(--text-lg);
+  line-height: 1.5;
+}
+
+.wl-hero-points {
+  list-style: none;
+  margin: var(--space-6) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.wl-hero-points li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.wl-hero-points svg {
+  color: var(--accent);
+  flex: 0 0 auto;
+}
+
+/* -------------------------------------------------------------------- *
+ * Plan card
+ * -------------------------------------------------------------------- */
+
+.wl-plan-card {
+  box-shadow: var(--shadow-lg);
+  border-radius: var(--radius-xl);
+  scroll-margin-top: calc(var(--nav-height) + var(--space-4));
+}
+
+.wl-plan-card form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.wl-plan-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: var(--space-3);
+}
+
+/* Budget and Pace each take a full row.
+   Side by side they overflowed the card: three pace options carrying a hint
+   each ("Balanced / 4 a day") need more width than half of a 27rem card. */
+.wl-plan-row--controls {
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+}
+
+.wl-plan-row--controls .wui-segmented {
+  width: 100%;
+}
+
+.wl-plan-row--controls .wui-seg label {
+  min-width: 0;
+}
+
+.wl-plan-travellers {
+  max-width: 7rem;
+}
+
+.wl-plan-interests {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.wl-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.wl-plan-note {
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+@media (max-width: 960px) {
+  .wl-hero-inner {
+    grid-template-columns: 1fr;
+    gap: var(--space-8);
+    padding: var(--space-10) var(--space-4) var(--space-8);
+  }
+
+  .wl-hero-sub {
+    font-size: var(--text-md);
+  }
+}
+
+@media (max-width: 560px) {
+  .wl-hero-inner {
+    padding: var(--space-8) var(--space-3) var(--space-6);
+  }
+
+  .wl-plan-row,
+  .wl-plan-row--controls {
+    grid-template-columns: 1fr;
+  }
+
+  .wl-plan-travellers {
+    max-width: none;
+  }
+
+  .wl-plan-card {
+    padding: var(--space-4);
+  }
+
+  .wl-segmented,
+  .wui-segmented {
+    width: 100%;
+  }
+}
+
+/* -------------------------------------------------------------------- *
+ * Destination autocomplete
+ * -------------------------------------------------------------------- */
+
+.dest-field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.dest-input {
+  font-size: var(--text-md);
+  padding-top: 0.7rem;
+  padding-bottom: 0.7rem;
+}
+
+.dest-spinner {
+  position: absolute;
+  right: 0.7rem;
+  color: var(--text-subtle);
+}
+
+.dest-list {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: var(--space-1);
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-lg);
+  max-height: 19rem;
+  overflow-y: auto;
+}
+
+.dest-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.dest-option.is-active {
+  background: var(--accent-soft-bg);
+}
+
+.dest-option-icon {
+  color: var(--text-subtle);
+  flex: 0 0 auto;
+}
+
+.dest-option.is-active .dest-option-icon {
+  color: var(--accent);
+}
+
+.dest-option-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.dest-option-name {
+  font-size: var(--text-base);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dest-option-context {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dest-option-kind {
+  flex: 0 0 auto;
+  padding: 0.05rem 0.35rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface-inset);
+  color: var(--text-subtle);
+  font-size: var(--text-2xs);
+}
+
+.dest-list-credit {
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  border-top: 1px solid var(--border);
+  margin-top: var(--space-1);
+  color: var(--text-subtle);
+  font-size: var(--text-2xs);
+}
+
+/* -------------------------------------------------------------------- *
+ * Sections
+ * -------------------------------------------------------------------- */
+
+.wl-section {
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: var(--space-12) var(--space-5) 0;
+}
+
+.wl-section--tight {
+  padding-top: var(--space-6);
+}
+
+.wl-section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.wl-section-title {
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
+}
+
+.wl-section-sub {
+  margin-top: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-base);
+  max-width: 56ch;
+}
+
+@media (max-width: 560px) {
+  .wl-section {
+    padding: var(--space-8) var(--space-3) 0;
+  }
+
+  .wl-section-title {
+    font-size: var(--text-xl);
+  }
+}
+
+/* --------------------------- How it works --------------------------- */
+
+.wl-steps {
+  list-style: none;
+  margin: var(--space-6) 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  counter-reset: step;
+}
+
+.wl-step {
+  position: relative;
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.wl-step-index {
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
+  color: var(--border);
+  line-height: 1;
+}
+
+.wl-step-icon {
+  color: var(--accent);
+}
+
+.wl-step h3 {
+  margin-top: var(--space-3);
+  font-size: var(--text-lg);
+}
+
+.wl-step p {
+  margin-top: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+@media (max-width: 860px) {
+  .wl-steps {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ----------------------------- Examples ----------------------------- */
+
+.wl-examples {
+  margin-top: var(--space-5);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: var(--space-3);
+}
+
+.wl-example {
+  display: flex;
+  gap: var(--space-3);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 0.15s ease, transform 0.12s ease;
+}
+
+.wl-example:hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}
+
+.wl-example-bar {
+  flex: 0 0 5px;
+}
+
+.wl-example-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: var(--space-4) var(--space-4) var(--space-4) 0;
+}
+
+.wl-example-name {
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+
+.wl-example-meta {
+  color: var(--accent-soft-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.wl-example-blurb {
+  margin-top: 0.15rem;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+/* -------------------------------------------------------------------- *
+ * Planning screen
+ * -------------------------------------------------------------------- */
+
+.wl-progress {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: var(--space-10) var(--space-5);
+}
+
+.wl-progress-card {
+  border-radius: var(--radius-xl);
+}
+
+.wl-progress-head {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+
+.wl-progress-head svg {
+  color: var(--accent);
+  margin-top: 3px;
+  flex: 0 0 auto;
+}
+
+.wl-progress-head h2 {
+  font-size: var(--text-xl);
+}
+
+.wl-progress-head p {
+  margin-top: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  max-width: 52ch;
+}
+
+.wl-progress-steps {
+  list-style: none;
+  margin: var(--space-6) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.wl-progress-step {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+}
+
+.wl-progress-step.is-current {
+  background: var(--accent-soft-bg);
+}
+
+.wl-progress-step.is-waiting {
+  opacity: 0.55;
+}
+
+.wl-progress-marker {
+  flex: 0 0 1.6rem;
+  height: 1.6rem;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  color: var(--text-muted);
+}
+
+.wl-progress-step.is-done .wl-progress-marker {
+  background: var(--success);
+  border-color: var(--success);
+  color: #fff;
+}
+
+.wl-progress-step.is-current .wl-progress-marker {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.wl-progress-body strong {
+  font-size: var(--text-base);
+}
+
+.wl-progress-body p {
+  margin-top: 0.15rem;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+.wl-progress-count {
+  margin-top: var(--space-1) !important;
+  color: var(--accent-soft-text) !important;
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.wl-progress-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.wl-progress-note {
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+}
