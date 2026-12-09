@@ -1,0 +1,15 @@
+# Wayline
+#
+# The planner itself is behind a form and produces nothing crawlable, so
+# there is no value in indexing it and some cost in having crawlers fire
+# geocoding and model requests. Marketing pages, when they exist, should
+# be served from their own path and allowed explicitly.
+
+User-agent: *
+Allow: /$
+Disallow: /api/
+Disallow: /trip/
+Disallow: /trips/
+
+# Polite default for anything that ignores the rules above.
+Crawl-delay: 10

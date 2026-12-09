@@ -66,6 +66,22 @@ function readPlace(raw) {
     category: cleanString(raw.category, 'Attraction'),
     lat,
     lng,
+    /*
+     * Both of these are carried through an edit, and both were being lost.
+     *
+     * `localName` is what the "show to driver" card is made of - dropping
+     * it meant the local script silently disappeared the first time anyone
+     * removed a stop, which is exactly when a traveller is most likely to
+     * be editing.
+     *
+     * `suggestedIndex` is the baseline for "why this order". Without it the
+     * explanation goes quiet after any edit, which reads as the feature
+     * being broken rather than as the data being gone.
+     */
+    localName: cleanString(raw.localName).slice(0, 160),
+    suggestedIndex: Number.isInteger(raw.suggestedIndex)
+      ? raw.suggestedIndex
+      : null,
     durationMin: Math.round(
       clamp(finiteNumber(raw.durationMin) ?? 60, MIN_DURATION_MIN, MAX_DURATION_MIN)
     ),

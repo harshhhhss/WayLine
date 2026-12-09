@@ -1,0 +1,89 @@
+# ===================================================================== #
+# Wayline, end to end, on one machine.
+#
+#   docker compose up --build
+#   -> client  http://localhost:8080
+#      api     http://localhost:5000/api/health
+#
+# This is a DEVELOPMENT and evaluation stack. It runs NODE_ENV=development
+# on purpose: the production guard in config/index.js refuses to start
+# against public geocoders and OSM tiles, which is exactly right for a real
+# deployment and exactly wrong for someone who just wants to see the
+# product work before they have signed up to anything.
+#
+# To rehearse a production configuration, set NODE_ENV=production and
+# supply MAPBOX_TOKEN - see docs/deployment.md.
+# ===================================================================== #
+
+name: wayline
+
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    # Not published to the host by default. An unauthenticated Mongo bound
+    # to 0.0.0.0 is one of the most reliably exploited misconfigurations
+    # there is; inside the compose network it is reachable only by the API.
+    # Uncomment to inspect it with a GUI.
+    # ports:
+    #   - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  api:
+    build:
+      context: ./server
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      NODE_ENV: development
+      PORT: 5000
+      MONGO_URI: mongodb://mongo:27017/wayline
+
+      # Default to the deterministic adapter so the stack runs with no key
+      # at all. Export GEMINI_API_KEY in your shell (or a .env beside this
+      # file) and set LLM_PROVIDER=gemini for real suggestions.
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+
+      GEOCODER_PROVIDERS: ${GEOCODER_PROVIDERS:-photon,nominatim}
+      ROUTING_PROVIDER: ${ROUTING_PROVIDER:-none}
+      TILE_PROVIDER: ${TILE_PROVIDER:-osm}
+      MAPBOX_TOKEN: ${MAPBOX_TOKEN:-}
+
+      WAYLINE_CONTACT: ${WAYLINE_CONTACT:-}
+      CORS_ORIGINS: http://localhost:8080
+      LOG_FORMAT: pretty
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+
+      # nginx sits in front, so the client's real address arrives in
+      # X-Forwarded-For. Without this every request rate-limits against
+      # the proxy's single IP.
+      TRUST_PROXY: "true"
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  client:
+    build:
+      context: ./client
+      args:
+        # Empty: the client calls /api on its own origin and nginx proxies
+        # it to the api service. Nothing about the API's location is baked
+        # into the bundle.
+        VITE_API_BASE: ""
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    depends_on:
+      - api
+
+volumes:
+  mongo-data:

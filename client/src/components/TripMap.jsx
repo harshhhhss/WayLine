@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   MapContainer,
   Marker,
@@ -10,6 +10,7 @@ import {
 import L from 'leaflet';
 
 import { formatMinutes, formatMoney } from '../dayColors.js';
+import { getTileConfig } from '../api.js';
 
 /**
  * Numbered pin built from a divIcon, so no marker image assets are needed and
@@ -53,7 +54,47 @@ function FitBounds({ points }) {
   return null;
 }
 
+/**
+ * Tile configuration, fetched once per session.
+ *
+ * The URL this returns points back at OUR server, not at a tile vendor.
+ * That matters for two reasons set up in Phase 1a: a Mapbox token must
+ * never reach the browser, and the choice of provider is an environment
+ * switch rather than a hardcoded URL. Hardcoding the OSM endpoint here -
+ * as this component used to - quietly bypassed both, so a deployment
+ * configured for Mapbox still hammered OpenStreetMap's donated tile
+ * servers, which their usage policy forbids commercially.
+ *
+ * Falls back to the proxy path anyway if the config call fails: the proxy
+ * knows what to serve, so a failed config fetch should not blank the map.
+ */
+function useTileConfig() {
+  const [config, setConfig] = useState({
+    url: '/api/tiles/{z}/{x}/{y}.png',
+    attribution: '© OpenStreetMap contributors',
+    maxZoom: 19,
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    getTileConfig()
+      .then((next) => {
+        if (!cancelled && next?.url) setConfig(next);
+      })
+      .catch(() => {
+        /* keep the default; the proxy still answers */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return config;
+}
+
 export default function TripMap({ day, color }) {
+  const tiles = useTileConfig();
+
   const stops = useMemo(
     () => day.stops.filter((item) => item.type === 'stop'),
     [day]
@@ -75,9 +116,9 @@ export default function TripMap({ day, color }) {
         className="map"
       >
         <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          maxZoom={19}
+          attribution={tiles.attribution}
+          url={tiles.url}
+          maxZoom={tiles.maxZoom}
         />
 
         {points.length > 1 ? (

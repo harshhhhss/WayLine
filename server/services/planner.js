@@ -18,7 +18,14 @@
  * is unit-testable on its own.
  */
 
-import { suggestPlaces, stopsPerDay } from './gemini.js';
+import { stopsPerDay } from './gemini.js';
+/*
+ * Suggestions come through the LLM boundary rather than straight from
+ * gemini.js, so the vendor is an env switch and every call gets the same
+ * hard timeout. Identical signature, so this is a drop-in change: with
+ * LLM_PROVIDER=gemini (the default) the behaviour is exactly as before.
+ */
+import { suggestPlaces } from './llm/index.js';
 import { sanitizePlaces } from './places.js';
 import { optimizeItinerary } from './optimizer.js';
 import { buildIntercityLegs } from './intercity.js';

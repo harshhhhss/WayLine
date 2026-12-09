@@ -28,6 +28,7 @@
 
 import { haversineKm } from '../utils/geo.js';
 import { userAgent } from './identity.js';
+import { mapboxBackend } from './geocoding/mapbox.js';
 
 const PHOTON_URL = 'https://photon.komoot.io/api';
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
@@ -155,6 +156,14 @@ export const BACKENDS = {
       return list.map(nominatimToFeature).filter(Boolean);
     },
   },
+
+  /*
+   * The one commercial backend. Defined in its own module because its
+   * response mapping is substantial, and kept entirely behind this table so
+   * that nothing downstream - the anchor gate, the kind tiers, the name
+   * guard, the confirmed/corrected split - can tell which provider answered.
+   */
+  mapbox: mapboxBackend,
 };
 
 export const DEFAULT_BACKEND_ORDER = ['photon', 'nominatim'];
@@ -169,9 +178,29 @@ export function backendOrder(env = process.env) {
       raw
         .split(',')
         .map((s) => s.trim().toLowerCase())
-        .filter((s) => BACKENDS[s])
+        .filter((s) => {
+          const backend = BACKENDS[s];
+          if (!backend) return false;
+          /*
+           * A backend may declare itself unusable - mapbox does, when no
+           * token is set. Dropping it here rather than letting it fail on
+           * every request keeps the retry budget for providers that can
+           * actually answer.
+           */
+          return typeof backend.available === 'function'
+            ? backend.available(env)
+            : true;
+        })
     ),
   ];
+
+  /*
+   * Falling back to the public defaults when nothing configured is usable is
+   * deliberate, and deliberately NOT a policy decision made here: this module
+   * stays dumb about what is acceptable to run. config/index.js is where a
+   * production deployment silently demoting itself to donated infrastructure
+   * becomes a startup failure.
+   */
   return names.length ? names : DEFAULT_BACKEND_ORDER;
 }
 
@@ -256,9 +285,12 @@ function isTransient(status) {
 async function backendSearch(
   backend,
   query,
-  { lat, lng, limit = 5, fetchImpl = fetch } = {}
+  { lat, lng, limit = 5, fetchImpl = fetch, env = process.env } = {}
 ) {
-  const url = backend.buildUrl({ query, lat, lng, limit });
+  // `env` reaches buildUrl because a commercial backend needs its key from
+  // somewhere, and threading it beats reading process.env inside the adapter
+  // - that is what makes the backend testable without mutating the process.
+  const url = backend.buildUrl({ query, lat, lng, limit }, env);
   let lastError = 'unknown error';
 
   for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt += 1) {
@@ -323,6 +355,7 @@ async function geocodeSearch(query, { lat, lng, limit = 5, fetchImpl = fetch, en
         lng,
         limit,
         fetchImpl,
+        env,
       });
       return { features, provider: backend.name };
     } catch (err) {

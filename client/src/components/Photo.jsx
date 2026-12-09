@@ -124,6 +124,30 @@ export default function Photo({
           loading={priority ? 'eager' : 'lazy'}
           decoding={priority ? 'sync' : 'async'}
           /*
+           * THIS PAIR IS A PRIVACY CONTROL, NOT A PERFORMANCE TWEAK.
+           *
+           * Fetching an image from thumb.wikimedia.org normally lets
+           * Wikimedia set cookies on the visitor. Observed on a plain
+           * request: `WMF-Uniq`, a per-browser identifier with a TWO-YEAR
+           * expiry, plus a `GeoIP` cookie carrying city-level location.
+           * For a product resold to travel agencies that means every one
+           * of their end users picks up a persistent third-party
+           * identifier just for looking at a photograph - which is a
+           * consent problem the customer inherits and did not ask for.
+           *
+           * `crossorigin="anonymous"` makes the request a CORS request
+           * with credentials omitted, so no cookie is sent and none is
+           * stored. It is safe here because Wikimedia returns
+           * `access-control-allow-origin: *` on these URLs (verified); on
+           * a host that did not, the image would fail to load and fall
+           * back to the colour block rather than breaking the page.
+           *
+           * `referrerpolicy="no-referrer"` stops the tenant's own URL
+           * leaking to Wikimedia alongside it.
+           */
+          crossOrigin="anonymous"
+          referrerPolicy="no-referrer"
+          /*
            * Lowercase, deliberately. React 19 added `fetchPriority` as a
            * camelCase prop, but this app is on React 18, where that spelling
            * is an unknown prop: it warns on every render and does not reach

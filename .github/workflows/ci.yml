@@ -1,0 +1,228 @@
+# ===================================================================== #
+# Wayline CI
+#
+# Three jobs. `server` and `client` are independent and run in parallel;
+# `ui` needs both halves running, so it builds them and starts them itself.
+#
+# NOTHING HERE NEEDS A SECRET. The UI job runs the API with
+# LLM_PROVIDER=mock, which is the entire reason that adapter exists: a
+# fork, a first-time contributor and a pull request from outside the org
+# all get a full green run with no key. A CI pipeline that only works for
+# people who hold the production credentials is a pipeline that rots.
+# ===================================================================== #
+
+name: CI
+
+# ============================= UNVERIFIED =============================
+# Every STEP here was run by hand locally and passes. The WORKFLOW ITSELF
+# has never executed on GitHub. See docs/unverified.md.
+# ======================================================================
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+# A new push to the same branch cancels the run in flight. Without this a
+# busy branch queues runs that are already obsolete.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ------------------------------------------------------------------ #
+  server:
+    name: Server tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install
+        working-directory: server
+        run: npm ci
+
+      - name: Test
+        working-directory: server
+        # NODE_ENV=test stops server.js opening a port when the audit tests
+        # import it.
+        env:
+          NODE_ENV: test
+        run: npm test
+
+      - name: Audit dependencies
+        working-directory: server
+        # Advisory rather than blocking. A transitive high-severity advisory
+        # with no published fix should be visible in the run, not a reason
+        # nobody can merge a typo fix. Promote to `--audit-level=high`
+        # without `|| true` once the tree is clean and stays clean.
+        run: npm audit --audit-level=high || true
+
+  # ------------------------------------------------------------------ #
+  client:
+    name: Client build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install
+        working-directory: client
+        run: npm ci
+
+      - name: Build
+        working-directory: client
+        run: npm run build
+
+      - name: Report bundle size
+        working-directory: client
+        # Printed into the job summary so a size regression is visible in
+        # the PR without downloading an artifact.
+        run: |
+          {
+            echo "### Bundle"
+            echo
+            echo '| File | Raw | Gzip |'
+            echo '| --- | ---: | ---: |'
+            for f in dist/assets/*.js dist/assets/*.css; do
+              [ -e "$f" ] || continue
+              raw=$(stat -c%s "$f")
+              gz=$(gzip -c "$f" | wc -c)
+              printf '| %s | %s KB | %s KB |\n' \
+                "$(basename "$f")" \
+                "$(awk "BEGIN{printf \"%.1f\", $raw/1024}")" \
+                "$(awk "BEGIN{printf \"%.1f\", $gz/1024}")"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: client-dist
+          path: client/dist
+          retention-days: 7
+
+  # ------------------------------------------------------------------ #
+  ui:
+    name: Playwright UI checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      mongo:
+        image: mongo:7
+        ports: ["27017:27017"]
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install server
+        working-directory: server
+        run: npm ci
+
+      - name: Install client
+        working-directory: client
+        run: npm ci
+
+      - name: Install Chromium
+        working-directory: client
+        # Only Chromium, and only its system libraries. Installing all three
+        # browser engines costs several minutes for checks that run in one.
+        run: npx playwright install --with-deps chromium
+
+      - name: Start the API
+        working-directory: server
+        env:
+          NODE_ENV: development
+          PORT: 5000
+          LLM_PROVIDER: mock
+          MONGO_URI: mongodb://127.0.0.1:27017/wayline
+          WAYLINE_CONTACT: ci@wayline.invalid
+          LOG_FORMAT: json
+        run: |
+          node server.js > "$RUNNER_TEMP/api.log" 2>&1 &
+          echo "API_PID=$!" >> "$GITHUB_ENV"
+
+      - name: Build and serve the client
+        working-directory: client
+        # The checks run against the PRODUCTION build, not the dev server.
+        # Dev-only behaviour - unminified React warnings, HMR, no asset
+        # hashing - is exactly the sort of difference that lets a bug reach
+        # production green.
+        run: |
+          npm run build
+          npx vite preview --port 5173 --strictPort > "$RUNNER_TEMP/client.log" 2>&1 &
+          echo "CLIENT_PID=$!" >> "$GITHUB_ENV"
+
+      - name: Wait for both to answer
+        run: |
+          for i in $(seq 1 60); do
+            api=$(curl -fsS -o /dev/null -w '%{http_code}' http://localhost:5000/api/health || true)
+            web=$(curl -fsS -o /dev/null -w '%{http_code}' http://localhost:5173/ || true)
+            if [ "$api" = "200" ] && [ "$web" = "200" ]; then
+              echo "api=$api web=$web after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::services did not come up"
+          echo "--- api log ---"; cat "$RUNNER_TEMP/api.log" || true
+          echo "--- client log ---"; cat "$RUNNER_TEMP/client.log" || true
+          exit 1
+
+      - name: UI checks
+        working-directory: client
+        env:
+          WAYLINE_UI_URL: http://localhost:5173
+        run: npm run test:ui
+
+      - name: Screenshots
+        if: always()
+        working-directory: client
+        env:
+          WAYLINE_UI_URL: http://localhost:5173
+          WAYLINE_SHOT_DIR: ${{ runner.temp }}/shots
+        # `always()`: a screenshot of the broken page is most valuable
+        # precisely when the checks above have just failed.
+        run: npm run test:shots || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-screenshots
+          path: ${{ runner.temp }}/shots
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Server logs
+        if: failure()
+        run: |
+          echo "--- api ---";    cat "$RUNNER_TEMP/api.log" || true
+          echo "--- client ---"; cat "$RUNNER_TEMP/client.log" || true

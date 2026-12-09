@@ -52,6 +52,57 @@ export function rescheduleTrip(payload) {
  * Shares the blob plumbing with downloadCalendar but hits the itinerary
  * endpoint, whose event wording suits sightseeing rather than bookings.
  */
+/**
+ * Analysis of a plan: why this order, the rain plan, the best base.
+ *
+ * Pure and cheap on the server - no model call - but it lives there rather
+ * than here because every number comes from the optimizer's own distance
+ * and travel-time functions. A browser-side reimplementation would be a
+ * second definition of "how long does this take", and the two would drift.
+ */
+export function fetchInsights(payload) {
+  return request('/api/trips/insights', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+/**
+ * Change a plan by describing the change.
+ *
+ * Returns the new itinerary AND a diff of what changed, so the caller can
+ * show the change before keeping it. The previous itinerary is kept by the
+ * caller for undo - there is deliberately no "undo" endpoint, because an
+ * undo that needs the network can fail.
+ */
+export function tweakTrip(payload) {
+  return request('/api/trips/tweak', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+/** Map tile configuration. Never carries a key - tiles are proxied. */
+export function getTileConfig() {
+  return request('/api/tiles/config');
+}
+
+/**
+ * A photograph for a place, or null.
+ *
+ * Always resolves. A missing photo is an ordinary outcome and the UI draws
+ * a colour block, so a failure here must never surface as an error.
+ */
+export async function fetchPhoto(place, { width = 500, signal } = {}) {
+  try {
+    const params = new URLSearchParams({ place, w: String(width) });
+    const data = await request(`/api/photos?${params}`, { signal });
+    return data?.photo ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function downloadItineraryCalendar(tripName, items) {
   return downloadIcs('/api/trips/itinerary.ics', tripName, items, 'itinerary');
 }

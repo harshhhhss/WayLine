@@ -8,10 +8,12 @@
  */
 
 import { useState } from 'react';
+import { CalendarPlus, ClipboardCopy, Printer } from 'lucide-react';
 
 import { downloadItineraryCalendar } from '../api.js';
 import { tripToText, tripToCalendarItems } from '../tripExport.js';
 import { Toast } from './Feedback.jsx';
+import { Button } from './ui/button.jsx';
 
 export default function TripActions({ trip }) {
   const [copied, setCopied] = useState(false);
@@ -66,24 +68,20 @@ export default function TripActions({ trip }) {
   }
 
   return (
-    <div className="trip-actions">
-      <button type="button" className="btn-secondary" onClick={handleCopy}>
-        <span aria-hidden="true">📋 </span>
+    <div className="flex flex-wrap items-center gap-2" data-testid="trip-actions">
+      <Button variant="ghost" size="sm" onClick={handleCopy}>
+        <ClipboardCopy aria-hidden="true" />
         {copied ? 'Copied' : 'Copy as text'}
-      </button>
+      </Button>
 
-      <button
-        type="button"
-        className="btn-secondary"
-        onClick={() => window.print()}
-      >
-        <span aria-hidden="true">🖨 </span>
+      <Button variant="ghost" size="sm" onClick={() => window.print()}>
+        <Printer aria-hidden="true" />
         Print
-      </button>
+      </Button>
 
-      <button
-        type="button"
-        className="btn-secondary"
+      <Button
+        variant="ghost"
+        size="sm"
         onClick={handleCalendar}
         disabled={!hasStartDate || busy || !calendarItems.length}
         title={
@@ -92,13 +90,13 @@ export default function TripActions({ trip }) {
             : 'Add a start date to the trip first - without one, the days have no calendar dates'
         }
       >
-        <span aria-hidden="true">📅 </span>
+        <CalendarPlus aria-hidden="true" />
         {busy ? 'Building…' : 'Add to calendar'}
-      </button>
+      </Button>
 
       {!hasStartDate ? (
-        <span className="action-note">
-          Set a start date when planning to enable the calendar export.
+        <span className="text-[11px] text-subtle">
+          Set a start date to enable the calendar export.
         </span>
       ) : null}
 

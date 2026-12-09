@@ -396,6 +396,12 @@ function scheduleDay(dayNumber, places) {
       localName: place.localName ?? '',
       // Gazetteer verification travels with the stop so the UI can badge it.
       geo: place.geo ?? null,
+      /*
+       * Carried, never consulted. This is the model's original position in
+       * its own list; the trip page uses it to show what the reordering
+       * actually bought. No scheduling decision reads this field.
+       */
+      suggestedIndex: place.suggestedIndex ?? null,
       travelFromPrevMin,
       startTime: minutesToClock(startMin),
       endTime: minutesToClock(clock),

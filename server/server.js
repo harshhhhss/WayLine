@@ -1,87 +1,237 @@
 import 'dotenv/config';
 
 import express from 'express';
-import cors from 'cors';
 import mongoose from 'mongoose';
 
+import { config, configErrors, auditConfig } from './config/index.js';
+import { catalogueRows } from './config/services.js';
 import { connectDatabase, isConnected } from './db.js';
+
+import {
+  securityHeaders,
+  corsMiddleware,
+  generalLimiter,
+  planLimiter,
+  tileLimiter,
+  photoLimiter,
+} from './middleware/security.js';
+import { requestContext, accessLog } from './middleware/context.js';
+import {
+  errorHandler,
+  notFound,
+  installProcessHandlers,
+} from './middleware/errors.js';
+
 import tripsRouter from './routes/trips.js';
 import rescheduleRouter from './routes/reschedule.js';
+import tweakRouter from './routes/tweak.js';
+import insightsRouter from './routes/insights.js';
 import transportRouter from './routes/transport.js';
 import hotelsRouter from './routes/hotels.js';
 import placesRouter from './routes/places.js';
 import photosRouter from './routes/photos.js';
-import { isGeminiConfigured } from './services/gemini.js';
+import tilesRouter from './routes/tiles.js';
+
+import { describeLlm, isLlmConfigured } from './services/llm/index.js';
 import { describeProviders } from './services/providers/index.js';
 import { hasAffiliate } from './services/providers/deeplinks.js';
 import { hasContact, userAgent } from './services/identity.js';
+import { logger } from './services/logger.js';
 
 const app = express();
-const PORT = Number(process.env.PORT) || 5000;
 
-app.use(cors());
-app.use(express.json({ limit: '256kb' }));
+/*
+ * Behind a platform proxy (Render, Fly, Railway, a load balancer) the
+ * client's real address arrives in X-Forwarded-For. Without this the rate
+ * limiter buckets every request under the proxy's own IP, which means one
+ * abusive caller rate-limits the entire customer base. It is opt-in because
+ * trusting the header when NOT behind a proxy is the mirror-image bug: any
+ * caller can then forge an address and evade limits entirely.
+ */
+if (config.TRUST_PROXY) app.set('trust proxy', 1);
 
+app.disable('x-powered-by');
+
+/* ------------------------------------------------------------------ *
+ * Middleware, in the order it must run
+ * ------------------------------------------------------------------ */
+
+app.use(securityHeaders);
+app.use(corsMiddleware());
+app.use(requestContext());
+app.use(accessLog());
+/*
+ * Tiles and photographs are mounted with their own budgets BEFORE the
+ * general limiter, so the high-volume routes never eat the budget that
+ * planning and editing need.
+ */
+app.use('/api/tiles', tileLimiter());
+app.use('/api/photos', photoLimiter());
+app.use((req, res, next) =>
+  req.path.startsWith('/api/tiles') || req.path.startsWith('/api/photos')
+    ? next()
+    : generalLimiter()(req, res, next)
+);
+app.use(express.json({ limit: config.JSON_BODY_LIMIT }));
+
+/* ------------------------------------------------------------------ *
+ * Health
+ * ------------------------------------------------------------------ */
+
+/**
+ * The operational truth about this process.
+ *
+ * Carries no secret VALUES - only whether each one is present - so it is
+ * safe to leave unauthenticated, which it must be for a load balancer to
+ * use it.
+ */
 app.get('/api/health', (req, res) => {
+  const audit = auditConfig(config);
+
   res.json({
-    status: 'ok',
+    status: audit.fatal.length ? 'degraded' : 'ok',
+    version: process.env.npm_package_version || '1.0.0',
+    environment: config.NODE_ENV,
     uptimeSec: Math.round(process.uptime()),
+
     mongo: isConnected() ? 'connected' : 'disconnected',
-    gemini: isGeminiConfigured() ? 'configured' : 'missing GEMINI_API_KEY',
-    model: process.env.GEMINI_MODEL || 'gemini-flash-lite-latest',
-    providers: describeProviders(),
+    llm: describeLlm(),
+
+    providers: {
+      geocoding: config.GEOCODER_PROVIDERS,
+      routing: config.ROUTING_PROVIDER,
+      tiles: config.TILE_PROVIDER,
+      photos: config.PHOTO_PROVIDER,
+      ...describeProviders(),
+    },
+
+    /*
+     * Surfaced rather than hidden. An operator who has accidentally
+     * deployed against donated infrastructure should be able to see it
+     * from a monitoring check, not only in the startup log they scrolled
+     * past three weeks ago.
+     */
+    warnings: audit.warnings,
+    errors: audit.fatal,
+
     affiliate: hasAffiliate(),
     currency: 'INR',
     timestamp: new Date().toISOString(),
   });
 });
 
+/**
+ * The data-source compliance table, as JSON.
+ *
+ * This is here because it is the question every buyer's legal team asks,
+ * and an endpoint that reports what THIS deployment is actually running
+ * beats a document that describes what it was running when the document
+ * was written.
+ */
+app.get('/api/compliance', (req, res) => {
+  res.json({
+    environment: config.NODE_ENV,
+    inUse: {
+      geocoding: config.GEOCODER_PROVIDERS,
+      routing: [config.ROUTING_PROVIDER],
+      tiles: [config.TILE_PROVIDER],
+      llm: [config.LLM_PROVIDER],
+      photos: [config.PHOTO_PROVIDER],
+    },
+    catalogue: catalogueRows(),
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * Routes
+ * ------------------------------------------------------------------ */
+
 // Mounted before tripsRouter: its '/:id' route would otherwise swallow
 // '/reschedule' as a trip id.
 app.use('/api/trips', rescheduleRouter);
-app.use('/api/trips', tripsRouter);
+app.use('/api/trips', insightsRouter);
+// Tweaking costs a model call, so it shares planning's tighter budget.
+app.use('/api/trips', planLimiter(), tweakRouter);
+app.use('/api/trips', planLimiter(), tripsRouter);
 app.use('/api/transport', transportRouter);
 app.use('/api/hotels', hotelsRouter);
 app.use('/api/places', placesRouter);
 app.use('/api/photos', photosRouter);
+app.use('/api/tiles', tilesRouter);
 
-app.use((req, res) => {
-  res.status(404).json({ error: `No route for ${req.method} ${req.originalUrl}` });
-});
+app.use(notFound());
+app.use(errorHandler());
 
-// Malformed JSON bodies and anything unhandled above.
-app.use((err, req, res, next) => {
-  if (err?.type === 'entity.parse.failed') {
-    return res.status(400).json({ error: 'Request body is not valid JSON.' });
+/* ------------------------------------------------------------------ *
+ * Startup
+ * ------------------------------------------------------------------ */
+
+/**
+ * Print the configuration audit, and decide whether to proceed.
+ *
+ * @returns {boolean} false when the process must not start
+ */
+export function reportStartupAudit(log = logger) {
+  if (configErrors.length) {
+    log.error('the environment did not validate', { issues: configErrors });
   }
-  console.error('[error]', err);
-  return res.status(500).json({ error: 'Internal server error.' });
-});
+
+  const { fatal, warnings } = auditConfig(config);
+
+  for (const warning of warnings) log.warn(warning);
+
+  if (!fatal.length) return true;
+
+  /*
+   * Deliberately loud, and deliberately on stderr via log.error. This is
+   * the message that stops someone pointing a paying customer's traffic at
+   * infrastructure donated for public use - it needs to be impossible to
+   * miss in a deployment log.
+   */
+  log.error(
+    'REFUSING TO START. This configuration is not safe for production:\n' +
+      fatal.map((line) => `\n${line}`).join('\n')
+  );
+
+  return false;
+}
 
 async function start() {
+  installProcessHandlers();
+
+  if (!reportStartupAudit()) {
+    process.exit(1);
+    return;
+  }
+
   // Never fatal: planning works without a database.
   await connectDatabase();
 
   if (!hasContact()) {
-    console.warn(
-      `[wayline] WAYLINE_CONTACT is not set, so outbound requests identify as ` +
-        `"${userAgent()}". Nominatim and Overpass ask for a contact so they ` +
-        `can reach a human before blocking traffic - set it in server/.env.`
+    logger.warn(
+      `WAYLINE_CONTACT is not set, so outbound requests identify as ` +
+        `"${userAgent()}". Nominatim, Overpass and Wikimedia ask for a contact ` +
+        `so they can reach a human before blocking traffic.`
     );
   }
 
-  if (!isGeminiConfigured()) {
-    console.warn(
-      '[gemini] GEMINI_API_KEY is not set - POST /api/trips/plan will return 503 until you add it to server/.env.'
+  if (!isLlmConfigured()) {
+    logger.warn(
+      'The suggestion model is not configured - POST /api/trips/plan will ' +
+        'return 503 until a key is set.'
     );
   }
 
-  const server = app.listen(PORT, () => {
-    console.log(`[server] Wayline API listening on http://localhost:${PORT}`);
+  const server = app.listen(config.PORT, () => {
+    logger.info('Wayline API listening', {
+      port: config.PORT,
+      environment: config.NODE_ENV,
+    });
   });
 
   const shutdown = async (signal) => {
-    console.log(`\n[server] ${signal} received, shutting down.`);
+    logger.info('shutting down', { signal });
+
     server.close(async () => {
       try {
         await mongoose.connection.close();
@@ -90,12 +240,21 @@ async function start() {
       }
       process.exit(0);
     });
+
+    // A connection that refuses to drain must not hold the deploy open.
+    setTimeout(() => process.exit(1), 10000).unref();
   };
 
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
 }
 
-start();
+/*
+ * Only listen when run directly. Importing this module - which the tests
+ * do, to exercise the audit - must not open a port.
+ */
+if (process.env.NODE_ENV !== 'test') {
+  start();
+}
 
 export default app;

@@ -47,7 +47,7 @@ function validCoordinate(lat, lng) {
 }
 
 /** Normalise one raw entry, or return null if it is unusable. */
-export function normalizePlace(raw, { budget = 'medium' } = {}) {
+export function normalizePlace(raw, { budget = 'medium', suggestedIndex = null } = {}) {
   if (!raw || typeof raw !== 'object') return null;
 
   const name = cleanString(raw.name ?? raw.place ?? raw.title);
@@ -88,6 +88,18 @@ export function normalizePlace(raw, { budget = 'medium' } = {}) {
      * Empty when the model had nothing to add, or was unsure.
      */
     localName: cleanString(raw.localName ?? raw.local_name, '').slice(0, 160),
+    /**
+     * Where this place sat in the model's own list, before anything
+     * reordered it.
+     *
+     * Pure metadata - nothing reads it to make a decision. It exists so the
+     * trip page can answer "why this order?" with a real number: the route
+     * as suggested, against the route as optimized, over the same stops.
+     * Without it the only available baselines are random or arbitrary, and
+     * a "saved you 40 minutes" claim measured against an arbitrary baseline
+     * is exactly the kind of invented number this product exists to avoid.
+     */
+    suggestedIndex: Number.isInteger(suggestedIndex) ? suggestedIndex : null,
   };
 }
 
@@ -120,10 +132,10 @@ export function sanitizePlaces(rawList, { budget = 'medium' } = {}) {
   const list = Array.isArray(rawList) ? rawList : [];
 
   const normalized = [];
-  for (const raw of list) {
-    const place = normalizePlace(raw, { budget });
+  list.forEach((raw, index) => {
+    const place = normalizePlace(raw, { budget, suggestedIndex: index });
     if (place) normalized.push(place);
-  }
+  });
   const droppedInvalid = received - normalized.length;
 
   // Hallucination guard: keep only what sits near the median location.

@@ -1,14 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { planTripStream, rescheduleTrip } from './api.js';
-import { dayColor, formatDate, formatMinutes, formatMoney } from './dayColors.js';
+import { planTrip, planTripStream, rescheduleTrip } from './api.js';
+import { dayColor, formatDate, formatMinutes } from './dayColors.js';
 
 import TripForm from './components/TripForm.jsx';
-import DayTabs from './components/DayTabs.jsx';
 import Timeline from './components/Timeline.jsx';
 import DayStats from './components/DayStats.jsx';
-import TripMap from './components/TripMap.jsx';
-import Unscheduled from './components/Unscheduled.jsx';
 import Stepper, { STEPS } from './components/Stepper.jsx';
 import TransportPanel, { ChosenOffer } from './components/TransportPanel.jsx';
 import StayPanel from './components/StayPanel.jsx';
@@ -18,9 +15,8 @@ import TravelDayCard from './components/TravelDayCard.jsx';
 import AppShell from './components/AppShell.jsx';
 import Landing from './components/landing/Landing.jsx';
 import PlanProgress from './components/PlanProgress.jsx';
-import TripActions from './components/TripActions.jsx';
+import TripPage from './components/trip/TripPage.jsx';
 import RecentTrips, { useRecentTrips } from './components/RecentTrips.jsx';
-import { VerifySummary } from './components/VerifyBadge.jsx';
 import { Toast } from './components/Feedback.jsx';
 import { recomputeCost } from './cost.js';
 
@@ -183,6 +179,18 @@ export default function App() {
               estCost: s.estCost,
               description: s.description,
               geo: s.geo,
+              /*
+               * Both of these were being dropped on every edit.
+               *
+               * localName is what the "show to driver" card is made of, so
+               * the local script vanished the first time anyone removed a
+               * stop - exactly when a traveller is most likely to be
+               * editing. suggestedIndex is the baseline for "why this
+               * order", which went quiet for the same reason and read as
+               * the feature being broken.
+               */
+              localName: s.localName,
+              suggestedIndex: s.suggestedIndex,
             })),
         })),
         unscheduled: nextUnscheduled,
@@ -240,6 +248,103 @@ export default function App() {
     );
 
     applyEdit(nextDays, nextUnscheduled);
+  }
+
+  /**
+   * Move a stop to another day.
+   *
+   * Membership is the user's decision; the ORDER inside the day and every
+   * time are still the optimizer's, so this goes through the same
+   * reschedule round trip as every other edit.
+   */
+  function handleMoveStop(name, fromDay, toDay) {
+    const moving = days
+      .find((day) => day.day === fromDay)
+      ?.stops.find((s) => s.type === 'stop' && s.name === name);
+
+    if (!moving) return;
+
+    const nextDays = days.map((day) => {
+      if (day.day === fromDay) {
+        return { ...day, stops: day.stops.filter((s) => s !== moving) };
+      }
+      if (day.day === toDay) {
+        return { ...day, stops: [...day.stops, moving] };
+      }
+      return day;
+    });
+
+    applyEdit(nextDays, trip.itinerary.unscheduled ?? []);
+  }
+
+  /** Replace the itinerary wholesale - used by tweak, keep and undo. */
+  function applyItinerary(itinerary, summary) {
+    setTrip((current) => ({
+      ...current,
+      itinerary,
+      summary: summary ?? current.summary,
+    }));
+  }
+
+  /**
+   * Ask the model for a fresh set of places, keeping anything locked.
+   *
+   * This is a real regeneration, not a reshuffle: the deterministic
+   * optimizer would return the identical plan for the identical input, so
+   * "regenerate" has to go back to the model or it does nothing. Locked
+   * stops survive by being re-inserted afterwards and deduplicated by
+   * name, so a lock is a guarantee rather than a hint.
+   */
+  async function handleRegenerate(lockedNames = []) {
+    const request = lastRequest.current;
+    if (!request) return;
+
+    const lockedSet = new Set(lockedNames);
+    const lockedByDay = new Map();
+
+    for (const day of days) {
+      for (const stop of day.stops) {
+        if (stop.type === 'stop' && lockedSet.has(stop.name)) {
+          if (!lockedByDay.has(day.day)) lockedByDay.set(day.day, []);
+          lockedByDay.get(day.day).push(stop);
+        }
+      }
+    }
+
+    setEditing(true);
+    setError('');
+
+    try {
+      const fresh = await planTrip(request);
+      const freshDays = fresh?.itinerary?.days ?? [];
+
+      const merged = freshDays.map((day) => {
+        const keep = lockedByDay.get(day.day) ?? [];
+        const keepNames = new Set(keep.map((s) => s.name));
+        return {
+          ...day,
+          stops: [
+            ...keep,
+            ...day.stops.filter(
+              (s) => s.type === 'stop' && !keepNames.has(s.name)
+            ),
+          ],
+        };
+      });
+
+      // A locked stop on a day the new plan does not have must not be lost.
+      for (const [dayNumber, keep] of lockedByDay) {
+        if (!merged.some((day) => day.day === dayNumber)) {
+          merged.push({ day: dayNumber, stops: keep });
+        }
+      }
+
+      await applyEdit(merged, fresh?.itinerary?.unscheduled ?? []);
+    } catch (err) {
+      setError(`Could not regenerate: ${err.message}`);
+    } finally {
+      setEditing(false);
+    }
   }
 
   const travelLegs = trip?.travelLegs ?? [];
@@ -346,57 +451,40 @@ export default function App() {
         </div>
 
         {/* ---------------------------- ITINERARY --------------------------- */}
+        {/* ------------------------- THE TRIP PAGE ------------------------- *
+          * Summary bar, the day board, the explanations and tweaking all
+          * live in one component. It replaces the old summary card plus a
+          * separate "Day by day" section further down the page: having the
+          * score at the top and the days 800px below it meant the two were
+          * never on screen together, which is precisely when the score
+          * stops doing its job.
+          * ----------------------------------------------------------------- */}
         {trip && currentDay && step !== 'plan' ? (
-          <section className="results">
-            <div className="card trip-summary">
-              <div>
-                <h2 className="trip-title">{trip.destination}</h2>
-                <p className="trip-subtitle">
-                  {trip.days} day{trip.days === 1 ? '' : 's'} ·{' '}
-                  {trip.pace} pace · {trip.budget} budget ·{' '}
-                  {trip.travellers} traveller{trip.travellers === 1 ? '' : 's'}
-                  {trip.startDate
-                    ? ` · ${formatDate(trip.startDate)} → ${formatDate(trip.endDate)}`
-                    : ''}
-                  {trip.interests?.length ? ` · ${trip.interests.join(', ')}` : ''}
-                </p>
-              </div>
+          <TripPage
+            trip={trip}
+            days={days}
+            unscheduled={trip.itinerary.unscheduled ?? []}
+            summary={trip.summary}
+            busy={editing}
+            onRemoveStop={handleRemoveStop}
+            onMoveStop={handleMoveStop}
+            onAddToDay={handleAddToDay}
+            onRegenerate={handleRegenerate}
+            onApplyItinerary={applyItinerary}
+          />
+        ) : null}
 
-              <div className="trip-totals">
-                <span>
-                  <strong>{trip.summary.totalStops}</strong> stops
-                </span>
-                <span>
-                  <strong>{trip.summary.totalDistanceKm} km</strong> on foot/road
-                </span>
-                <span>
-                  <strong>{formatMinutes(trip.summary.totalTravelMin)}</strong>{' '}
-                  travelling
-                </span>
-                <span>
-                  <strong>{formatMoney(cost.perPerson)}</strong> each, est.
-                </span>
-              </div>
+        {trip?.meta?.cityErrors?.length ? (
+          <p className="field-error">
+            Could not plan: {trip.meta.cityErrors.map((e) => e.city).join(', ')}.
+            The rest of the trip is below.
+          </p>
+        ) : null}
 
-              {trip.meta?.cityErrors?.length ? (
-                <p className="field-error">
-                  Could not plan:{' '}
-                  {trip.meta.cityErrors.map((e) => e.city).join(', ')}. The rest
-                  of the trip is below.
-                </p>
-              ) : null}
-
-              <VerifySummary stats={trip.meta?.geocoding} />
-
-              <TripActions trip={trip} />
-
-              {trip.meta && !trip.meta.saved ? (
-                <p className="persist-note">
-                  Not saved — MongoDB is not connected. Planning works either way.
-                </p>
-              ) : null}
-            </div>
-          </section>
+        {trip?.meta && !trip.meta.saved ? (
+          <p className="persist-note">
+            Not saved — MongoDB is not connected. Planning works either way.
+          </p>
         ) : null}
 
         {/* --------------------------- GETTING THERE ------------------------ */}
@@ -494,72 +582,6 @@ export default function App() {
             </>
           ) : null}
         </div>
-
-        {/* ------------------- DAY-BY-DAY (all steps but plan) -------------- */}
-        {trip && currentDay && step !== 'plan' ? (
-          <section className="results">
-            <h2 className="section-title">
-              Day by day
-              {editing ? (
-                <span className="editing-note" role="status" aria-live="polite">
-                  <span className="spinner" aria-hidden="true" /> re-timing the day…
-                </span>
-              ) : null}
-            </h2>
-
-            <DayTabs days={days} activeDay={currentDay.day} onSelect={setActiveDay} />
-
-            <div
-              className="day-panel"
-              role="tabpanel"
-              id={`day-panel-${currentDay.day}`}
-              aria-labelledby={`day-tab-${currentDay.day}`}
-            >
-              {currentDay.city ? (
-                <p className="day-city">
-                  {currentDay.city}
-                  {currentDay.date ? ` · ${formatDate(currentDay.date)}` : ''}
-                </p>
-              ) : null}
-
-              <div className="day-grid">
-                <div className="card day-itinerary">
-                  <DayStats day={currentDay} color={color} />
-                  <Timeline
-                    day={currentDay}
-                    color={color}
-                    onRemoveStop={handleRemoveStop}
-                  />
-                </div>
-
-                <div className="card day-map">
-                  <TripMap day={currentDay} color={color} />
-                </div>
-              </div>
-            </div>
-
-            {/* A travel day lands right after this day in a multi-city trip. */}
-            {travelLegs
-              .filter((leg) => leg.afterDay === currentDay.day)
-              .map((leg) => (
-                <TravelDayCard
-                  key={`${leg.fromIndex}-${leg.toIndex}`}
-                  leg={leg}
-                  travellers={trip.travellers}
-                  onSearch={(focus) => {
-                    setLegFocus(focus);
-                    setStep('transport');
-                  }}
-                />
-              ))}
-
-            <Unscheduled
-              places={trip.itinerary.unscheduled}
-              days={days}
-              onAddToDay={handleAddToDay}
-            />
-          </section>
-        ) : null}
 
         {trip && step !== 'plan' ? (
           <nav className="step-nav" aria-label="Move between steps">
