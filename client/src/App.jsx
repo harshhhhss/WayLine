@@ -506,6 +506,10 @@ export default function App() {
               onAddToDay={handleAddToDay}
               onRegenerate={handleRegenerate}
               onApplyItinerary={applyItinerary}
+              /* "Edit search" returns to the form with everything still
+                 filled in - the most common reason a plan looks wrong is
+                 that it answered a slightly different question. */
+              onEditSearch={() => setView('home')}
             />
           </Suspense>
         ) : null}

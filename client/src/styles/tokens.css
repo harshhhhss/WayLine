@@ -241,6 +241,27 @@
 
   --nav-height: 60px;
   --content-max: 1200px;
+
+  /* ------------------------ The canvas palette --------------------- *
+   * Named for what they mean rather than for a shade, and declared per
+   * theme here so index.css can point the Tailwind token at them. The
+   * light values ARE the design canvas's values.
+   * ------------------------------------------------------------------ */
+  --wl-page: #f2f4f7;
+  --wl-surface-alt: #f8fafc;
+  --wl-faint: #9aa6b6;
+  --wl-line-soft: #e6eaf0;
+
+  /* Verification. These two carry meaning and are never decorative:
+     green = checked against the map, amber = estimated or unconfirmed.
+     Each has a tint to sit on and a darker ink to stay AA on it. */
+  --wl-verified: #11845c;
+  --wl-verified-text: #0d6b49;
+  --wl-verified-bg: #e6f4ee;
+
+  --wl-estimate: #b8740a;
+  --wl-estimate-text: #8f5a05;
+  --wl-estimate-bg: #fdf3e1;
 }
 
 /* -------------------------------------------------------------------- *
@@ -309,6 +330,26 @@
     --shadow-md: 0 2px 4px rgba(0, 0, 0, 0.4), 0 8px 24px -10px rgba(0, 0, 0, 0.6);
     --shadow-lg: 0 4px 8px rgba(0, 0, 0, 0.45), 0 18px 40px -16px rgba(0, 0, 0, 0.7);
     --shadow: var(--shadow-sm);
+
+    /* ------------------------ The canvas palette --------------------- *
+     * Not the light values dimmed. A tint that works as a pale wash
+     * behind dark ink has to become a deep wash behind light ink, or the
+     * badge inverts into a bright block that shouts louder than the stop
+     * it is labelling. Each pair was checked for AA the same way the
+     * light pair was.
+     * ------------------------------------------------------------------ */
+    --wl-page: #0a0f16;
+    --wl-surface-alt: #18212c;
+    --wl-faint: #5d6b7e;
+    --wl-line-soft: #1d2733;
+
+    --wl-verified: #37c48d;
+    --wl-verified-text: #7fdcb6;
+    --wl-verified-bg: #0d3328;
+
+    --wl-estimate: #f0b23c;
+    --wl-estimate-text: #ffd98a;
+    --wl-estimate-bg: #38280a;
   }
 }
 
@@ -370,6 +411,26 @@
   --shadow-md: 0 2px 4px rgba(0, 0, 0, 0.4), 0 8px 24px -10px rgba(0, 0, 0, 0.6);
   --shadow-lg: 0 4px 8px rgba(0, 0, 0, 0.45), 0 18px 40px -16px rgba(0, 0, 0, 0.7);
   --shadow: var(--shadow-sm);
+
+  /* ------------------------ The canvas palette --------------------- *
+   * Not the light values dimmed. A tint that works as a pale wash
+   * behind dark ink has to become a deep wash behind light ink, or the
+   * badge inverts into a bright block that shouts louder than the stop
+   * it is labelling. Each pair was checked for AA the same way the
+   * light pair was.
+   * ------------------------------------------------------------------ */
+  --wl-page: #0a0f16;
+  --wl-surface-alt: #18212c;
+  --wl-faint: #5d6b7e;
+  --wl-line-soft: #1d2733;
+
+  --wl-verified: #37c48d;
+  --wl-verified-text: #7fdcb6;
+  --wl-verified-bg: #0d3328;
+
+  --wl-estimate: #f0b23c;
+  --wl-estimate-text: #ffd98a;
+  --wl-estimate-bg: #38280a;
 }
 
 /* -------------------------------------------------------------------- *

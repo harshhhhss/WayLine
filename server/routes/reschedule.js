@@ -16,7 +16,8 @@
 
 import { Router } from 'express';
 
-import { scheduleDays } from '../services/optimizer.js';
+import { scheduleDays, optimizeItinerary } from '../services/optimizer.js';
+import { stopsPerDay } from '../services/gemini.js';
 
 const router = Router();
 
@@ -191,6 +192,93 @@ router.post('/reschedule', (req, res) => {
         ...place,
         reason: 'Removed from the plan',
       })),
+    },
+    summary: summarize(days),
+  });
+});
+
+/**
+ * POST /api/trips/repace
+ *
+ * "Slower pace" / "Faster pace". Re-runs the OPTIMIZER ONLY - no model
+ * call, no geocoding, nothing billable.
+ *
+ * WHAT PACE ACTUALLY MEANS HERE
+ * Pace is how many stops a day you want: 3 relaxed, 4 balanced, 6
+ * packed. The model used it to decide how many places to suggest, but
+ * by now the places exist and have been verified, so changing pace is a
+ * question about THIS set of stops: keep more of them, or fewer.
+ *
+ * So: take every stop the trip has (scheduled and set aside alike),
+ * keep the best `stopsPerDay x days` of them, and re-cluster. Nothing is
+ * discarded - what does not fit moves to the "did not fit" list, where
+ * the user can put it back.
+ *
+ * WHY PRIORITY AND NOT DISTANCE decides what goes: the optimizer already
+ * owns distance, and it gets to re-cluster whatever it is handed. What
+ * it cannot know is which stops the traveller would miss most, and
+ * priority - which came from the model and survived sanitisation - is
+ * the only signal available for that.
+ */
+router.post('/repace', (req, res) => {
+  const pace = ['relaxed', 'balanced', 'packed'].includes(req.body?.pace)
+    ? req.body.pace
+    : 'balanced';
+
+  const { errors, value } = validateRescheduleRequest(req.body);
+  if (errors.length) {
+    return res.status(400).json({ error: 'Invalid request.', details: errors });
+  }
+
+  const dayCount = value.days.length;
+
+  /*
+   * Everything the trip knows about, in one pool. Unscheduled places are
+   * included deliberately: going from relaxed to packed should be able
+   * to pull a stop back IN, not just push stops out.
+   */
+  const pool = [...value.days.flatMap((day) => day.places), ...value.unscheduled];
+
+  const target = Math.max(1, stopsPerDay(pace) * dayCount);
+
+  /*
+   * A STABLE sort. Two stops of equal priority must keep the order they
+   * arrived in, or re-pacing twice with the same input would shuffle the
+   * plan for no reason. Array.prototype.sort is stable in modern V8, and
+   * the index tiebreak makes that explicit rather than assumed.
+   */
+  const ranked = pool
+    .map((place, index) => ({ place, index }))
+    .sort(
+      (a, b) =>
+        (b.place.priority ?? 3) - (a.place.priority ?? 3) || a.index - b.index
+    );
+
+  const kept = ranked.slice(0, target).map((entry) => entry.place);
+  const dropped = ranked.slice(target).map((entry) => entry.place);
+
+  const optimized = optimizeItinerary(kept, dayCount);
+
+  // Put the city and date labels back, by position.
+  const days = optimized.days.map((day, index) => ({
+    ...day,
+    city: value.days[index]?.city || undefined,
+    date: value.days[index]?.date || null,
+    cityIndex: value.days[index]?.cityIndex ?? undefined,
+  }));
+
+  return res.json({
+    pace,
+    itinerary: {
+      days,
+      unscheduled: [
+        ...optimized.unscheduled,
+        ...dropped.map((place) => ({
+          type: 'stop',
+          ...place,
+          reason: `Set aside for a ${pace} pace`,
+        })),
+      ],
     },
     summary: summarize(days),
   });

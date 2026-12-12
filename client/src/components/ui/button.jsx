@@ -42,11 +42,11 @@ const button = cva(
       variant: {
         /** The one pill. Hero search, and nothing else. */
         cta: [
-          'rounded-pill bg-ink text-white',
+          'rounded-pill bg-ink text-on-ink',
           'font-extrabold tracking-[0.04em]',
           'hover:bg-ink-dark',
         ],
-        primary: 'rounded-xs bg-ink text-white font-semibold hover:bg-ink-dark',
+        primary: 'rounded-xs bg-ink text-on-ink font-semibold hover:bg-ink-dark',
         /** The canvas's "Log in or sign up": outlined, never filled. */
         outline: [
           'rounded-xs border border-ink bg-surface text-ink font-semibold',

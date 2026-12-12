@@ -47,6 +47,18 @@ export function rescheduleTrip(payload) {
 }
 
 /**
+ * Change how full the days are.
+ *
+ * Optimizer only - no model call and no geocoding, so it is free and
+ * instant, and nothing already verified is re-verified. Whatever no
+ * longer fits comes back in `itinerary.unscheduled` rather than being
+ * thrown away.
+ */
+export function repaceTrip(payload) {
+  return post('/api/trips/repace', payload);
+}
+
+/**
  * Download the itinerary as a .ics file.
  *
  * Shares the blob plumbing with downloadCalendar but hits the itinerary

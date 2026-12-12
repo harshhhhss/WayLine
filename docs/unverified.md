@@ -7,7 +7,7 @@ Two states only. **Verified** means it was executed and the evidence is
 named. **Unverified** means it was not, and the exact check is linked.
 There is no "probably fine".
 
-Last reviewed: 2026-12-10.
+Last reviewed: 2026-12-12.
 
 ---
 
@@ -87,6 +87,52 @@ Last reviewed: 2026-12-10.
 - **`server` job** — `npm audit` is advisory (`|| true`). Read it anyway;
   two *critical* MongoDB driver advisories appeared mid-development and
   were only caught because the audit was re-run.
+
+---
+
+## Not built: reordering stops WITHIN a day
+
+The trip page lets you drag a stop onto another day's tab. It does not
+let you drag a stop up or down inside a day - the row returns to where
+it was, and the live region says why rather than letting it snap back in
+silence.
+
+This is a deliberate gap, not an oversight.
+
+`scheduleDay` in `services/optimizer.js` re-derives the order every time
+it times a day, via `routeDay`. That is how the clock, the travel gaps,
+the lunch rule and the 19:00 ceiling stay consistent with each other.
+Honouring a hand-made order needs one additive change there:
+
+```js
+// services/optimizer.js
+function scheduleDay(dayNumber, places, { keepOrder = false } = {}) {
+  const ordered = keepOrder ? places.slice() : routeDay(places).ordered;
+  const distanceKm = pathDistanceKm(ordered);
+  // ... unchanged from here
+}
+
+export function scheduleDays(dayLists, { keepOrder = false } = {}) { ... }
+```
+
+plus a `keepOrder` boolean on `POST /api/trips/reschedule`, which already
+receives each day's places in order. `pathDistanceKm(ordered)` is exactly
+what `routeDay` returns as its own `distanceKm`, so the default path is
+unchanged.
+
+**It was not applied here** because the instruction for this work is "do
+not change the verification or optimizer logic", and the optimizer is the
+component every other claim on the page rests on. A ringfence that bends
+for a convenient case is not a ringfence. Apply it deliberately, with the
+optimizer's existing suite green, or leave within-day order to the
+optimizer - which is a defensible product decision, since the "why this
+order" panel only means something while the optimizer owns the order.
+
+**Also unverified:** the cross-day drag itself is exercised by hand and by
+its keyboard path (the handle is a real button, focusable, with an
+instructive label - checked in `tests/ui-check.mjs`), but no automated
+test performs a full pointer drag onto a tab. Simulated drags are flaky
+enough that a green one would not be evidence.
 
 ---
 

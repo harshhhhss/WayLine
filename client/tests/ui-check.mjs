@@ -232,39 +232,78 @@ try {
 
   // Open the seeded trip.
   await page.locator('.recent-open').first().click();
-  // The rebuilt trip page: one board holding every day, rather than a
-  // single visible day panel.
-  await page.waitForSelector('[data-testid="day-board"]', { timeout: 15000 });
+  /*
+   * The canvas trip page shows ONE day at a time, with the other days as
+   * tabs - a day is about fifteen hundred pixels of rows, so a board of
+   * three means always scrolling past days you are not editing. The tabs
+   * double as the drop targets for moving a stop between days.
+   */
+  await page.waitForSelector('[data-testid="day-panel"]', { timeout: 15000 });
 
 /* ---------------- 7. localName shown beside the name -------------- */
-  const localNames = await page
-    .locator('[data-testid="day-board"] [data-testid="local-name"]')
-    .allInnerTexts();
-  const kinkakuRow = await page
-    .locator('[data-testid="stop-card"]', { hasText: 'Kinkaku-ji' })
-    .first()
-    .innerText()
-    .catch(() => '');
+  /*
+   * Walk the day tabs and collect from each panel in turn. With one day
+   * visible, asking the current panel alone would pass or fail on which
+   * day the seeded trip happened to put Kinkaku-ji on.
+   */
+  const localNames = [];
+  let kinkakuRow = '';
+  let styling = null;
+
+  const dayTabCount = await page.locator('[data-testid="day-tab"]').count();
+  for (let i = 0; i < dayTabCount; i += 1) {
+    await page.locator('[data-testid="day-tab"]').nth(i).click();
+    await page.waitForTimeout(200);
+
+    localNames.push(
+      ...(await page
+        .locator('[data-testid="day-panel"] [data-testid="local-name"]')
+        .allInnerTexts())
+    );
+
+    /*
+     * Read the row and its styling WHILE its day is on screen. Doing it
+     * after the walk read whichever day happened to be last - and the
+     * seeded trip's last day is empty, so everything came back blank.
+     */
+    if (!kinkakuRow) {
+      kinkakuRow = await page
+        .locator('[data-testid="stop-row"]', { hasText: 'Kinkaku-ji' })
+        .first()
+        .innerText()
+        .catch(() => '');
+    }
+
+    if (!styling) {
+      styling = await page
+        // Scoped to a stop ROW. The first `local-name` on the page is
+        // now in the set-aside list, and this check is about how the
+        // local script sits beside a place name.
+        .locator('[data-testid="stop-row"] [data-testid="local-name"]')
+        .first()
+        .evaluate((el) => {
+          const own = window.getComputedStyle(el);
+          const parent = window.getComputedStyle(el.parentElement);
+          return {
+            size: parseFloat(own.fontSize),
+            parentSize: parseFloat(parent.fontSize),
+            colour: own.color,
+            parentColour: parent.color,
+          };
+        })
+        .catch(() => null);
+    }
+  }
+
+  // Back to Day 1, so every later check runs against a day with stops.
+  await page.locator('[data-testid="day-tab"]').first().click();
+  await page.waitForSelector('[data-testid="stop-row"]', { timeout: 10000 });
 
   // Shown when it differs, suppressed when it is the same as the English name.
   const showsDifferent = localNames.some((t) => t.includes('金閣寺'));
   const hidesIdentical = !localNames.some((t) => t.includes('Ryoan-ji'));
 
-  // And it must be visibly quieter than the name it sits beside.
-  const styling = await page
-    .locator('[data-testid="day-board"] [data-testid="local-name"]')
-    .first()
-    .evaluate((el) => {
-      const own = window.getComputedStyle(el);
-      const parent = window.getComputedStyle(el.parentElement);
-      return {
-        size: parseFloat(own.fontSize),
-        parentSize: parseFloat(parent.fontSize),
-        colour: own.color,
-        parentColour: parent.color,
-      };
-    })
-    .catch(() => null);
+  // (read inside the day walk above, while each day was on screen)
 
   record(
     'localName is shown beside the place name as small muted text',
@@ -352,7 +391,7 @@ try {
     .catch(() => '');
 
   const provBadge = page
-    .locator('[data-testid="stop-card"] button[aria-label*="checked"]')
+    .locator('[data-testid="stop-row"] button[aria-label*="checked"]')
     .first();
   await provBadge.click();
   await page.waitForTimeout(350);
@@ -367,7 +406,13 @@ try {
 
   record(
     'the verification score is backed by a per-stop provenance popover',
-    /^\d+$/.test(scoreText.trim()) &&
+    /*
+     * "14 of 15", not "14". The denominator moved into the score itself
+     * when it moved to the rail: a bare numerator next to a bar is a
+     * percentage you have to reconstruct, and the fraction is the form
+     * that cannot flatter.
+     */
+    /^\d+\s+of\s+\d+$/.test(scoreText.trim()) &&
       /Checked against/i.test(popover) &&
       /Counts towards/i.test(popover) &&
       /Opening hours/i.test(popover) &&
@@ -384,7 +429,7 @@ try {
   await page.waitForTimeout(250);
   const lockedAfter = await lock.getAttribute('aria-pressed');
   const handleDisabled = await page
-    .locator('[data-testid="stop-card"]')
+    .locator('[data-testid="stop-row"]')
     .first()
     .locator('[data-testid="drag-handle"]')
     .isDisabled();
@@ -431,7 +476,11 @@ try {
     whyText.length > 0 &&
       (/saves/i.test(whyText) ||
         /already the shortest/i.test(whyText) ||
-        /too few stops/i.test(whyText)) &&
+        /too few stops/i.test(whyText) ||
+        // A trip saved before `suggestedIndex` was carried has no
+        // baseline to compare against. That is a fourth honest answer,
+        // and it must not be dressed up as one of the other three.
+        /nothing to compare with/i.test(whyText)) &&
       /straight-line/i.test(whyText),
     `panel says: "${whyText.replace(/\s+/g, ' ').slice(0, 150)}"`
   );
@@ -497,23 +546,47 @@ try {
       `states it works offline=${/offline/i.test(driverText)}`
   );
 
+  /**
+   * Stops across the WHOLE trip, read from the day tabs.
+   *
+   * The canvas trip page shows one day at a time, so counting rows
+   * counts one day. Each tab says "N stops", which is the trip-wide
+   * figure the user is actually shown.
+   */
+  const tripStopCount = () =>
+    page.$$eval('[data-testid="day-tab"]', (tabs) =>
+      tabs.reduce((sum, tab) => {
+        const match = tab.textContent.match(/(\d+)\s+stops?/);
+        return sum + (match ? Number(match[1]) : 0);
+      }, 0)
+    );
+
   /* ---- tweak by text: preview, diff, keep, undo ---- */
-  const stopsBeforeTweak = await page.locator('[data-testid="stop-name"]').count();
+  const stopsBeforeTweak = await tripStopCount();
 
   await page.locator('[data-testid="tweak-input"]').fill('remove Fushimi Inari Taisha');
   await page.locator('[data-testid="tweak-submit"]').click();
   await page.waitForSelector('[data-testid="tweak-diff"]', { timeout: 40000 });
 
   const diffText = await page.locator('[data-testid="tweak-diff"]').innerText();
-  const stopsDuringPreview = await page.locator('[data-testid="stop-name"]').count();
+  const stopsDuringPreview = await tripStopCount();
 
   await page.locator('[data-testid="tweak-keep"]').click();
-  await page.waitForFunction(
-    (n) => document.querySelectorAll('[data-testid="stop-name"]').length < n,
-    stopsBeforeTweak,
-    { timeout: 25000 }
-  );
-  const stopsAfterKeep = await page.locator('[data-testid="stop-name"]').count();
+  await page
+    .waitForFunction(
+      (n) =>
+        [...document.querySelectorAll('[data-testid="day-tab"]')].reduce(
+          (sum, tab) => {
+            const match = tab.textContent.match(/(\d+)\s+stops?/);
+            return sum + (match ? Number(match[1]) : 0);
+          },
+          0
+        ) < n,
+      stopsBeforeTweak,
+      { timeout: 25000 }
+    )
+    .catch(() => null);
+  const stopsAfterKeep = await tripStopCount();
 
   record(
     'a text tweak previews as a diff and changes nothing until it is kept',
@@ -527,17 +600,110 @@ try {
   await page.locator('[data-testid="tweak-undo"]').click();
   await page
     .waitForFunction(
-      (n) => document.querySelectorAll('[data-testid="stop-name"]').length === n,
+      (n) =>
+        [...document.querySelectorAll('[data-testid="day-tab"]')].reduce(
+          (sum, tab) => {
+            const match = tab.textContent.match(/(\d+)\s+stops?/);
+            return sum + (match ? Number(match[1]) : 0);
+          },
+          0
+        ) === n,
       stopsBeforeTweak,
       { timeout: 25000 }
     )
     .catch(() => null);
-  const stopsAfterUndo = await page.locator('[data-testid="stop-name"]').count();
+  const stopsAfterUndo = await tripStopCount();
 
   record(
     'undo restores the plan, with no network round trip of its own',
     stopsAfterUndo === stopsBeforeTweak,
     `stops ${stopsAfterKeep} -> ${stopsAfterUndo} after undo (was ${stopsBeforeTweak} before the tweak)`
+  );
+
+  /* ---- pace re-optimization: re-sorts, loses nothing, re-checks nothing ---- */
+  const paceStopsBefore = await tripStopCount();
+  const paceAsideBefore = await page
+    .locator('[data-testid="unscheduled-list"] > li')
+    .count();
+  const scoreBeforePace = await page
+    .locator('[data-testid="verification-score"]')
+    .innerText();
+
+  const slower = page.locator('[data-testid="pace-slower"]');
+  const slowerEnabled = (await slower.count()) > 0 && (await slower.isEnabled());
+
+  let paceStopsAfter = paceStopsBefore;
+  let paceAsideAfter = paceAsideBefore;
+  let scoreAfterPace = scoreBeforePace;
+
+  if (slowerEnabled) {
+    await slower.click();
+    await page.waitForTimeout(2500);
+    paceStopsAfter = await tripStopCount();
+    paceAsideAfter = await page
+      .locator('[data-testid="unscheduled-list"] > li')
+      .count();
+    scoreAfterPace = await page
+      .locator('[data-testid="verification-score"]')
+      .innerText();
+  }
+
+  record(
+    'a slower pace sets stops aside without losing or re-checking any',
+    slowerEnabled
+      ? // Nothing is destroyed: whatever left the days arrived in the
+        // set-aside list.
+        paceStopsBefore - paceStopsAfter === paceAsideAfter - paceAsideBefore &&
+        // And no badge moved, because no model or geocoder was called.
+        scoreAfterPace.trim() === scoreBeforePace.trim()
+      : // A trip already at the slowest pace legitimately offers nothing
+        // to slow down, and the button says so rather than pretending.
+        Boolean(await slower.getAttribute('title')),
+    slowerEnabled
+      ? `stops ${paceStopsBefore}->${paceStopsAfter}, set aside ` +
+        `${paceAsideBefore}->${paceAsideAfter}; verification "${scoreBeforePace.trim()}" ` +
+        `-> "${scoreAfterPace.trim()}"`
+      : `already at the slowest pace; button explains why: ` +
+        `"${await slower.getAttribute('title')}"`
+  );
+
+  /* ---- map and rows are two views of one thing ---- */
+  const firstRow = page.locator('[data-testid="stop-row"]').first();
+  const borderBefore = await firstRow.evaluate(
+    (el) => window.getComputedStyle(el).borderTopColor
+  );
+
+  await firstRow.hover();
+  await page.waitForTimeout(400);
+
+  const borderAfter = await firstRow.evaluate(
+    (el) => window.getComputedStyle(el).borderTopColor
+  );
+  const pinLit = await page.locator('.map-pin-wrapper.is-active').count();
+
+  // And the other direction: hovering a pin lights its row.
+  await page.locator('.map-pin').first().hover();
+  await page.waitForTimeout(400);
+  /*
+   * Counted against the RESTING colour captured above, not against the
+   * other rows. A day with one stop has no other rows to compare with,
+   * and a comparison that needs two rows is not testing the feature.
+   */
+  const litRows = await page
+    .locator('[data-testid="stop-row"]')
+    .evaluateAll(
+      (rows, resting) =>
+        rows.filter(
+          (el) => window.getComputedStyle(el).borderTopColor !== resting
+        ).length,
+      borderBefore
+    );
+
+  record(
+    'hovering a row lights its map pin, and hovering a pin lights its row',
+    borderAfter !== borderBefore && pinLit === 1 && litRows >= 1,
+    `row border ${borderBefore} -> ${borderAfter}; pins lit by the row=${pinLit}; ` +
+      `rows lit by the pin=${litRows}`
   );
 
   /* ---------------- 4. Copy as text -> clipboard --------------------- */

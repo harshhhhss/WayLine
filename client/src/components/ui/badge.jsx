@@ -37,7 +37,17 @@ export const STATUSES = {
   },
   corrected: {
     label: 'Corrected',
-    tone: 'verified',
+    /*
+     * INK, not green - this follows the canvas, and the canvas is right.
+     *
+     * Corrected still COUNTS towards the score (`counts: true`), but it
+     * is not the same event as confirmed: the planner was wrong about
+     * where the place was and the pin moved. Colouring it green hides
+     * that, and a 27 km "correction" coloured as a clean pass is exactly
+     * the failure this product exists to prevent. Three states, three
+     * colours.
+     */
+    tone: 'ink',
     counts: true,
     blurb:
       'Found, but the position moved. The distance moved is shown on the stop, so a large move is visible rather than hidden.',
@@ -74,7 +84,7 @@ const TONES = {
   verified: 'bg-verified-bg text-verified-text',
   estimate: 'bg-estimate-bg text-estimate-text',
   neutral: 'bg-surface-alt text-subtle border border-line',
-  ink: 'bg-ink-tint text-ink-dark',
+  ink: 'bg-ink-tint text-ink-on-tint',
 };
 
 /**
@@ -84,11 +94,11 @@ const TONES = {
  * can click". A badge is a statement, not a control.
  */
 export const Badge = forwardRef(function Badge(
-  { tone = 'neutral', className, children, ...props },
+  { tone = 'neutral', as: Tag = 'span', className, children, ...props },
   ref
 ) {
   return (
-    <span
+    <Tag
       ref={ref}
       className={cn(
         'inline-flex h-[22px] items-center gap-1 rounded-xs px-2',
@@ -97,7 +107,9 @@ export const Badge = forwardRef(function Badge(
         className
       )}
       {...props}
-    />
+    >
+      {children}
+    </Tag>
   );
 });
 
@@ -110,7 +122,7 @@ export const Badge = forwardRef(function Badge(
  * only way to tell them apart at a glance.
  */
 export const StatusBadge = forwardRef(function StatusBadge(
-  { stop, showDetail = true, className, ...props },
+  { stop, showDetail = true, as, className, ...props },
   ref
 ) {
   const status = statusOf(stop);
@@ -124,7 +136,14 @@ export const StatusBadge = forwardRef(function StatusBadge(
       : null;
 
   return (
-    <Badge ref={ref} tone={status.tone} className={className} {...props}>
+    /*
+     * `as` exists for one caller: the provenance popover, whose trigger
+     * IS this badge. A badge is a statement and renders as a <span> by
+     * default; when it is also the control that opens the receipt behind
+     * the statement, it has to be a real <button> or the keyboard cannot
+     * reach it.
+     */
+    <Badge ref={ref} as={as} tone={status.tone} className={className} {...props}>
       {status.label}
       {detail ? <span className="font-normal opacity-80">· {detail}</span> : null}
     </Badge>
@@ -151,7 +170,7 @@ export const Chip = forwardRef(function Chip(
         'text-[13px] transition-colors',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
         active
-          ? 'border-ink bg-ink-tint font-semibold text-ink-dark'
+          ? 'border-ink bg-ink-tint font-semibold text-ink-on-tint'
           : 'border-line-strong bg-surface text-muted hover:border-line-strong hover:text-text',
         className
       )}

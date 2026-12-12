@@ -22,8 +22,16 @@ const TRIP_FILE = process.env.WAYLINE_TRIP_FILE;
 const STORAGE_KEY = 'wayline.recentTrips';
 const THEME_KEY = 'wayline.theme';
 
+/*
+ * 1440 is the width the design canvas was drawn at, so it is the only
+ * width where "does this match the canvas" is a meaningful question.
+ * 390 is an iPhone, which is where the layout has to survive rather
+ * than merely look right. 1366 stays because it is still the commonest
+ * laptop width and it is where a 380px rail plus a day of rows first
+ * runs out of room.
+ */
 const VIEWPORTS = [
-  { name: '1920x1080', width: 1920, height: 1080 },
+  { name: '1440x900', width: 1440, height: 900 },
   { name: '1366x768', width: 1366, height: 768 },
   { name: '390x844', width: 390, height: 844, mobile: true },
 ];
@@ -85,7 +93,8 @@ for (const theme of ['light', 'dark']) {
     // Open the seeded trip.
     await page.locator('.recent-open').first().click();
     await page.waitForSelector('[data-testid="summary-bar"]', { timeout: 20000 });
-    await page.waitForSelector('[data-testid="day-board"]', { timeout: 20000 });
+    // One day panel at a time now, with the other days as tabs.
+    await page.waitForSelector('[data-testid="day-panel"]', { timeout: 20000 });
 
     // Let the map tiles, the stop photographs and the insights land.
     await page.waitForTimeout(3500);
@@ -125,7 +134,7 @@ for (const theme of ['light', 'dark']) {
     await page.waitForTimeout(300);
 
     // A provenance popover, which is the product's whole claim.
-    const badge = page.locator('[data-testid="stop-card"] button[aria-label*="checked"]').first();
+    const badge = page.locator('[data-testid="stop-row"] button[aria-label*="checked"]').first();
     if (await badge.count()) {
       await badge.scrollIntoViewIfNeeded();
       await badge.click();
@@ -138,7 +147,7 @@ for (const theme of ['light', 'dark']) {
       scrollWidth: document.documentElement.scrollWidth,
       clientWidth: document.documentElement.clientWidth,
       height: document.documentElement.scrollHeight,
-      stops: document.querySelectorAll('[data-testid="stop-card"]').length,
+      stops: document.querySelectorAll('[data-testid="stop-row"]').length,
       score: document.querySelector('[data-testid="verification-score"]')?.textContent,
     }));
 
@@ -151,7 +160,7 @@ for (const theme of ['light', 'dark']) {
 
     console.log(
       `${base.padEnd(24)} ${String(metrics.height).padStart(5)}px  ` +
-        `${metrics.stops} stop cards  score=${metrics.score}  ` +
+        `${metrics.stops} rows on the open day  score=${metrics.score}  ` +
         `no h-scroll=${metrics.scrollWidth <= metrics.clientWidth + 2}  ` +
         `errors=${errors.length}`
     );

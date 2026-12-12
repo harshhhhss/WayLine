@@ -20,7 +20,7 @@
  * fare data, so it hands off rather than inventing prices.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, BedDouble, Bus, Car, Route, TrainFront } from 'lucide-react';
 
 import { addDays, todayISO } from '../../dayColors.js';
@@ -34,10 +34,26 @@ import { Chip, STATUSES } from '../ui/badge.jsx';
 import { Card, CardHeading, CardSub } from '../ui/card.jsx';
 import { FieldRow, Field } from '../ui/field.jsx';
 import { partnerUrl, PARTNER_TABS } from '../../lib/partners.js';
+import { readSearchParams, syncSearchParams } from '../../lib/searchParams.js';
 
 const PHOTOS = manifest.photos;
 
-const INTERESTS = ['Temples', 'Food', 'Nature', 'Museums', 'Markets', 'Nightlife'];
+/**
+ * The interest chips, and why these exact words.
+ *
+ * They are a SUBSET OF THE SERVER'S VOCABULARY, not a design choice.
+ * `ALLOWED_INTERESTS` in server/routes/trips.js is a closed list and the
+ * planner rejects anything outside it, so the canvas's "Temples",
+ * "Museums" and "Markets" produced a 400 on the very first search
+ * anybody ran - the words were right for a drawing and wrong for the
+ * contract behind it.
+ *
+ * Six rather than all eight, because the canvas's row holds six and the
+ * two left out - Adventure and Photography - are the two that change a
+ * Kyoto plan least. Anyone who wants them can still reach them through
+ * the full form.
+ */
+const INTERESTS = ['History', 'Food', 'Nature', 'Art & Museums', 'Shopping', 'Nightlife'];
 const POPULAR = ['Kyoto', 'Hallstatt', 'Jaipur', 'Lisbon'];
 
 const TAB_ICONS = {
@@ -66,7 +82,7 @@ const SAMPLES = [
     stops: 15,
     verified: 14,
     note: 'saves 7.9 km',
-    seed: { name: 'Kyoto', days: 3, interests: ['Temples', 'Food'] },
+    seed: { name: 'Kyoto', days: 3, interests: ['History', 'Food'] },
   },
   {
     destination: 'Hallstatt, Austria',
@@ -89,20 +105,45 @@ function nightsBetween(from, to) {
 }
 
 export default function Landing({ onPlan, recentCount = 0, onViewTrips }) {
+  /*
+   * Read ONCE, on mount. Reading on every render would fight the
+   * effect below, which writes the same values back - the two would
+   * chase each other.
+   */
+  const [initial] = useState(() => readSearchParams());
+
   const [tab, setTab] = useState('trip');
-  const [destination, setDestination] = useState('');
+  const [destination, setDestination] = useState(initial.destination);
   const [picked, setPicked] = useState(null);
-  const [origin, setOrigin] = useState('');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
-  const [travellers, setTravellers] = useState(2);
-  const [budget, setBudget] = useState('medium');
-  const [pace, setPace] = useState('balanced');
-  const [interests, setInterests] = useState(['Temples', 'Nature']);
+  const [origin, setOrigin] = useState(initial.origin);
+  const [startDate, setStartDate] = useState(initial.startDate);
+  const [endDate, setEndDate] = useState(initial.endDate);
+  const [travellers, setTravellers] = useState(initial.travellers);
+  const [budget, setBudget] = useState(initial.budget);
+  const [pace, setPace] = useState(initial.pace);
+  const [interests, setInterests] = useState(initial.interests);
   const [touched, setTouched] = useState(false);
 
   /** Which cell's editor is open. One at a time. */
   const [editing, setEditing] = useState(null);
+
+  /*
+   * Mirror the form into the address bar. This is what makes a
+   * half-filled planner shareable and makes refresh keep your work;
+   * see lib/searchParams.js for why it is the URL rather than storage.
+   */
+  useEffect(() => {
+    syncSearchParams({
+      destination,
+      origin,
+      startDate,
+      endDate,
+      travellers,
+      budget,
+      pace,
+      interests,
+    });
+  }, [destination, origin, startDate, endDate, travellers, budget, pace, interests]);
 
   const nights = nightsBetween(startDate, endDate);
 
@@ -238,7 +279,7 @@ export default function Landing({ onPlan, recentCount = 0, onViewTrips }) {
                 'text-[13px] whitespace-nowrap transition-colors',
                 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink',
                 active
-                  ? 'border-b-[3px] border-ink font-semibold text-ink-dark'
+                  ? 'border-b-[3px] border-ink font-semibold text-ink-on-tint'
                   : 'font-medium text-muted hover:text-text',
               ].join(' ');
 
@@ -442,7 +483,7 @@ export default function Landing({ onPlan, recentCount = 0, onViewTrips }) {
                         setPicked(null);
                         setTouched(false);
                       }}
-                      className="text-ink-dark underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                      className="text-ink-on-tint underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                     >
                       {city}
                     </button>
@@ -554,7 +595,7 @@ export default function Landing({ onPlan, recentCount = 0, onViewTrips }) {
               </p>
               <a
                 href="#plan"
-                className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink-dark hover:underline"
+                className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink-on-tint hover:underline"
               >
                 Start planning
                 <ArrowRight className="size-3.5" aria-hidden="true" />

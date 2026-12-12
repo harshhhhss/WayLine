@@ -1,150 +1,198 @@
 /**
- * The sticky trip summary.
+ * The trip summary: what you asked for, and the three ways to take it
+ * with you.
  *
- * It stays on screen because the verification score is the product's whole
- * claim, and a claim that scrolls away while you read the thing it is about
- * is not doing its job. Everything else in the bar earns its place by being
- * a number you check repeatedly while editing: how many stops, how far, how
- * much.
+ * WHY THE SEARCH IS SHOWN BACK TO YOU
+ * The canvas keeps the four fields of the search - trip, dates,
+ * travellers, style - at the top of the result, reading as a summary
+ * rather than a form. That is not decoration. A planner that answers a
+ * question should show the question it answered, because the most common
+ * reason a plan looks wrong is that it answered a different one: the
+ * wrong dates, one traveller instead of two. "Edit search" goes back
+ * with everything still filled in.
  *
- * WHAT IS NOT HERE. No price total presented as a cost, no rating, no
- * "popularity". The money figure is labelled an estimate every time it
- * appears, because Wayline has no price feed and never will claim one.
+ * WHAT IS NOT HERE
+ * The verification score. It used to live in this bar and it has moved
+ * to the rail, beside the map, where the pins it describes are. A score
+ * in the header is a boast; a score next to the pins is a claim you can
+ * check, which is the whole product.
+ *
+ * No price total presented as a cost, no rating, no "popularity". The
+ * money figure appears once, on the day line, labelled an estimate -
+ * Wayline has no price feed and will not imply one.
  */
 
-import { BadgeCheck, Car, Route, Wallet } from 'lucide-react';
+import { CalendarPlus, Link2, Pencil, Printer } from 'lucide-react';
 
-import { cn } from '../../lib/cn.js';
-
-function Stat({ icon: Icon, label, value, hint, testId }) {
-  return (
-    <div className="flex min-w-0 items-center gap-2">
-      <Icon className="size-4 shrink-0 text-subtle" aria-hidden="true" />
-      <div className="min-w-0">
-        <p className="truncate text-sm font-semibold text-fg tabular" data-testid={testId}>
-          {value}
-        </p>
-        <p className="truncate text-[11px] text-subtle">{hint || label}</p>
-      </div>
-    </div>
-  );
-}
+import { Button } from '../ui/button.jsx';
+import { Field, FieldRow } from '../ui/field.jsx';
 
 /**
- * The score, as a bar rather than a ring.
+ * The trip's dates as one phrase, in the reader's own locale.
  *
- * The quantity is a proportion of a known total, and a bar reads as "most
- * of them" at a glance where a ring reads as a percentage you have to
- * interpret. The denominator is always shown - "93%" hides whether that is
- * 14 of 15 or 1,400 of 1,500, and here it is always the former.
+ * `Intl.DateTimeFormat.prototype.formatRange` is the right tool and the
+ * reason is worth stating: hand-composing "14 to " + the end date
+ * produced "14 to Dec 16, 2026" for an American reader, because `to`
+ * assumes the day comes before the month and en-US puts it after.
+ * `formatRange` knows - it gives "Dec 14 – 16, 2026" there and
+ * "14–16 Dec 2026" in Britain, and it collapses the shared month or
+ * year by itself.
+ *
+ * Falls back to two formatted dates where `formatRange` is missing, and
+ * to a plain day count when the trip has no dates at all.
  */
-export function VerificationScore({ geocoding, compact = false }) {
-  const total = geocoding?.total ?? 0;
-  const verified = geocoding?.verified ?? 0;
-  const pct = total ? Math.round((verified / total) * 100) : 0;
+export function dateRangeLabel(startDate, endDate, days) {
+  const start = startDate ? new Date(`${startDate}T00:00:00`) : null;
 
-  const tone =
-    pct >= 80 ? 'text-verified' : pct >= 50 ? 'text-estimate' : 'text-flag';
-  const fill =
-    pct >= 80 ? 'bg-verified' : pct >= 50 ? 'bg-estimate' : 'bg-flag';
+  if (!start || Number.isNaN(start.getTime())) {
+    return `${days || 1} day${days === 1 ? '' : 's'}`;
+  }
 
-  return (
-    <div className={cn('min-w-0', compact ? 'w-32' : 'w-44')}>
-      <div className="flex items-baseline gap-1.5">
-        <BadgeCheck className={cn('size-4 shrink-0', tone)} aria-hidden="true" />
-        <span
-          className={cn('font-bold tabular', tone, compact ? 'text-base' : 'text-lg')}
-          data-testid="verification-score"
-        >
-          {verified}
-        </span>
-        <span className="text-[13px] text-muted tabular">of {total}</span>
-        <span className="text-[11px] text-subtle">verified</span>
-      </div>
+  const options = { day: 'numeric', month: 'short', year: 'numeric' };
+  const formatter = new Intl.DateTimeFormat(undefined, options);
 
-      <div
-        className="mt-1 h-1.5 overflow-hidden rounded-full bg-inset"
-        role="img"
-        aria-label={`${verified} of ${total} places verified against OpenStreetMap`}
-      >
-        <div className={cn('h-full rounded-full', fill)} style={{ width: `${pct}%` }} />
-      </div>
+  const end = endDate ? new Date(`${endDate}T00:00:00`) : null;
+  if (!end || Number.isNaN(end.getTime())) return formatter.format(start);
 
-      {!compact && geocoding ? (
-        <p className="mt-1 text-[11px] text-subtle">
-          {geocoding.confirmed ?? 0} confirmed · {geocoding.corrected ?? 0} corrected
-          {geocoding.unconfirmed ? ` · ${geocoding.unconfirmed} not found` : ''}
-        </p>
-      ) : null}
-    </div>
-  );
+  try {
+    return formatter.formatRange(start, end);
+  } catch {
+    return `${formatter.format(start)} to ${formatter.format(end)}`;
+  }
 }
 
-export default function SummaryBar({ trip, summary, children }) {
-  const geocoding = trip?.meta?.geocoding;
-  const stops = summary?.totalStops ?? trip?.summary?.totalStops ?? 0;
-  const km = summary?.totalDistanceKm ?? trip?.summary?.totalDistanceKm ?? 0;
-  const cost = summary?.totalCost ?? trip?.summary?.totalCost ?? 0;
-  const travelMin = summary?.totalTravelMin ?? trip?.summary?.totalTravelMin ?? 0;
+const BUDGET_LABELS = {
+  low: 'Budget',
+  medium: 'Mid-range',
+  high: 'Comfortable',
+};
+
+export default function SummaryBar({
+  trip,
+  onEditSearch,
+  onShare,
+  onPrint,
+  onCalendar,
+  calendarDisabledReason = '',
+  children,
+}) {
+  const travellers = trip?.travellers ?? 2;
+  const style = [BUDGET_LABELS[trip?.budget] || 'Mid-range', trip?.pace || 'balanced']
+    .filter(Boolean)
+    .join(', ');
 
   return (
     <div
-      className="sticky top-15 z-40 border-b border-line bg-surface/95 backdrop-blur-sm"
+      className="border-b border-line bg-surface"
       data-testid="summary-bar"
     >
-      <div className="mx-auto w-full max-w-(--container-content) px-4 py-3 sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <div className="flex min-w-0 items-center gap-4 sm:gap-6">
-            <div className="min-w-0">
-              <h1 className="truncate text-lg font-bold text-fg sm:text-xl">
+      <div className="mx-auto w-full max-w-(--container-content) px-4 py-4 sm:px-6">
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+          {/* ------------------- the question, read back ------------------- */}
+          {/*
+            * The landing page's column widths do not fit here. There the
+            * fifth cell is a full "Plan my trip" CTA and the fourth is a
+            * short budget word; here the fifth is a modest "Edit search"
+            * and the fourth is "Mid-range, relaxed", which was being
+            * truncated to "Mid-ra…" - two words at 26px need about
+            * 250px. Style gets the room, the button takes only what it
+            * needs, and the three short cells give up what they do not
+            * use.
+            */}
+          <FieldRow className="hidden min-w-0 flex-1 basis-[560px] md:grid md:grid-cols-[1fr_0.9fr_0.75fr_1.7fr_auto]">
+            <Field
+              as="div"
+              label="Trip"
+              value={trip?.destination || 'Your trip'}
+              data-testid="summary-destination"
+            />
+            <Field
+              as="div"
+              label="Dates"
+              value={dateRangeLabel(trip?.startDate, trip?.endDate, trip?.days)}
+              data-testid="summary-dates"
+            />
+            <Field
+              as="div"
+              label="Travellers"
+              value={`${travellers} adult${travellers === 1 ? '' : 's'}`}
+            />
+            <Field as="div" label="Style" value={style} />
+
+            <Button
+              variant="outline"
+              onClick={onEditSearch}
+              data-testid="edit-search"
+              className="m-3 self-center"
+            >
+              <Pencil aria-hidden="true" />
+              Edit search
+            </Button>
+          </FieldRow>
+
+          {/* ---------------------- the same, on a phone -------------------- */}
+          {/*
+            * ONE LINE BELOW `md`, NOT FOUR STACKED CELLS.
+            *
+            * Stacked, the four fields were 560px of a 844px screen, so
+            * the plan itself - the thing you came for - started below
+            * the fold on every phone. The summary's job is to let you
+            * catch a wrong date at a glance, and a sentence does that in
+            * a tenth of the height. The full row returns at `md`, where
+            * there is room for it.
+            */}
+          <div
+            className="flex w-full min-w-0 items-start justify-between gap-3 md:hidden"
+            data-testid="summary-compact"
+          >
+            <p className="min-w-0 text-[13px] text-muted">
+              <strong className="block text-[19px] leading-tight font-bold text-text">
                 {trip?.destination || 'Your trip'}
-              </h1>
-              <p className="truncate text-[12px] text-muted">
-                {trip?.days} day{trip?.days === 1 ? '' : 's'} · {trip?.pace} pace ·{' '}
-                {trip?.travellers} traveller{trip?.travellers === 1 ? '' : 's'}
-              </p>
-            </div>
+              </strong>
+              {dateRangeLabel(trip?.startDate, trip?.endDate, trip?.days)} ·{' '}
+              {travellers} adult{travellers === 1 ? '' : 's'} · {style}
+            </p>
 
-            <span className="hidden h-9 w-px bg-line sm:block" aria-hidden="true" />
-
-            <VerificationScore geocoding={geocoding} />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onEditSearch}
+              data-testid="edit-search-compact"
+              className="shrink-0"
+            >
+              <Pencil aria-hidden="true" />
+              Edit
+            </Button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-            <Stat
-              icon={Route}
-              label="distance"
-              value={`${Number(km).toFixed(1)} km`}
-              hint="total distance"
-              testId="summary-km"
-            />
-            <Stat
-              icon={Car}
-              label="travel"
-              value={`${Math.round(travelMin / 60)}h ${Math.round(travelMin % 60)}m`}
-              hint="moving between stops"
-            />
-            <Stat
-              icon={Wallet}
-              label="cost"
-              value={`₹${Math.round(Number(cost)).toLocaleString('en-IN')}`}
-              // Said every single time the number appears.
-              hint="estimate, not a quote"
-              testId="summary-cost"
-            />
-            <Stat
-              icon={BadgeCheck}
-              label="stops"
-              value={String(stops)}
-              hint="stops planned"
-            />
-          </div>
+          {/* ------------------------ take it with you ---------------------- */}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" onClick={onShare} data-testid="share-link">
+              <Link2 aria-hidden="true" />
+              Share link
+            </Button>
 
-          {children ? (
-            <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto">
-              {children}
-            </div>
-          ) : null}
+            <Button variant="outline" onClick={onPrint} data-testid="print-trip">
+              <Printer aria-hidden="true" />
+              Print or save PDF
+            </Button>
+
+            <Button
+              variant="outline"
+              onClick={onCalendar}
+              disabled={Boolean(calendarDisabledReason)}
+              // Disabled WITH a reason. A dead button with no
+              // explanation is the single most common way a feature
+              // reads as broken.
+              title={calendarDisabledReason || 'Download a .ics file of every stop'}
+              data-testid="add-calendar"
+            >
+              <CalendarPlus aria-hidden="true" />
+              Add to calendar
+            </Button>
+
+            {children}
+          </div>
         </div>
       </div>
     </div>

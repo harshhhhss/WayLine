@@ -26,56 +26,57 @@ import {
 } from 'lucide-react';
 
 import { cn } from '../../lib/cn.js';
+import { STATUSES, StatusBadge, statusOf as baseStatusOf } from '../ui/badge.jsx';
 
 /**
- * The four states, and the plain-English meaning of each.
+ * The extra detail each state gets HERE, and nothing more.
  *
- * `counts` records whether the state contributes to the verification score.
- * It is shown explicitly because "corrected counts as verified" is the one
- * thing people assume wrongly, and assuming it wrongly in either direction
- * makes the headline number look dishonest.
+ * The label, the colour and whether a state counts towards the score are
+ * NOT defined in this file. They live in ui/badge.jsx, which is the
+ * product's vocabulary, and are read from it below. This file used to
+ * carry its own copy, and the copies had already drifted: `corrected`
+ * was green here and ink there - which is exactly the distinction the
+ * canvas introduced on purpose, because a pin that moved is not the same
+ * event as a clean match.
+ *
+ * What belongs here is the longer explanation and the icon, because
+ * neither of those fits inside a 22px badge.
  */
-export const STATUS = {
+const DETAIL = {
   confirmed: {
-    label: 'Confirmed',
     icon: BadgeCheck,
-    chip: 'bg-verified-soft text-verified',
-    dot: 'bg-verified',
-    counts: true,
     blurb:
       'Found in OpenStreetMap close to where the model placed it. The coordinates are the gazetteer’s.',
   },
   corrected: {
-    label: 'Location corrected',
     icon: PencilLine,
-    chip: 'bg-verified-soft text-verified',
-    dot: 'bg-verified',
-    counts: true,
     blurb:
       'Found in OpenStreetMap, but somewhere else. The pin was moved to the real coordinates and the day was scheduled from there.',
   },
   unconfirmed: {
-    label: 'Not confirmed',
     icon: ShieldQuestion,
-    chip: 'bg-estimate-soft text-estimate',
-    dot: 'bg-estimate',
-    counts: false,
     blurb:
       'Nothing in OpenStreetMap matched this name nearby, or the nearest match was a different place and was rejected. The model’s own coordinates were kept and nothing is claimed about them.',
   },
   unchecked: {
-    label: 'Not checked',
     icon: CircleHelp,
-    chip: 'bg-inset text-muted',
-    dot: 'bg-slate-400',
-    counts: false,
     blurb: 'Verification did not run for this stop.',
   },
 };
 
+/** The canonical status, with this file's icon and long blurb attached. */
 export function statusOf(stop) {
-  return STATUS[stop?.geo?.status] || STATUS.unchecked;
+  const key = STATUSES[stop?.geo?.status] ? stop.geo.status : 'unchecked';
+  return { ...baseStatusOf(stop), ...DETAIL[key] };
 }
+
+/** Badge tone -> chip classes, for the popover's own header block. */
+const CHIPS = {
+  verified: 'bg-verified-bg text-verified-text',
+  estimate: 'bg-estimate-bg text-estimate-text',
+  ink: 'bg-ink-tint text-ink-on-tint',
+  neutral: 'bg-surface-alt text-subtle',
+};
 
 /** The small badge that sits on a stop card and opens the popover. */
 export default function ProvenancePopover({ stop, className }) {
@@ -90,24 +91,28 @@ export default function ProvenancePopover({ stop, className }) {
 
   return (
     <Popover.Root>
+      {/*
+        * THE TRIGGER IS THE BADGE ITSELF.
+        *
+        * Not a badge with a question mark bolted on beside it: the thing
+        * making the claim is the thing you press to see the receipt, so
+        * there is nothing to discover. It renders through `StatusBadge`,
+        * the one definition of how a status looks, so a row and its
+        * popover cannot disagree about what colour "corrected" is.
+        */}
       <Popover.Trigger asChild>
-        <button
+        <StatusBadge
+          as="button"
+          stop={stop}
           type="button"
           className={cn(
-            'inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-[11px] font-medium',
-            'transition-shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+            'cursor-pointer transition-shadow',
+            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
             'hover:ring-1 hover:ring-line-strong',
-            status.chip,
             className
           )}
           aria-label={`${status.label}. How this was checked.`}
-        >
-          <Icon className="size-3" aria-hidden="true" />
-          {status.label}
-          {geo?.status === 'corrected' && Number.isFinite(geo.movedKm)
-            ? ` · ${geo.movedKm < 1 ? `${Math.round(geo.movedKm * 1000)} m` : `${geo.movedKm.toFixed(1)} km`}`
-            : ''}
-        </button>
+        />
       </Popover.Trigger>
 
       <Popover.Portal>
@@ -115,17 +120,22 @@ export default function ProvenancePopover({ stop, className }) {
           sideOffset={6}
           collisionPadding={12}
           className={cn(
-            'z-[70] w-[min(21rem,calc(100vw-2rem))] rounded-xl border border-line',
-            'bg-surface p-4 shadow-raised',
+            'z-[70] w-[min(21rem,calc(100vw-2rem))] rounded-sm border border-line',
+            'bg-surface p-4 shadow-sm',
             'data-[state=open]:animate-in data-[state=open]:fade-in-0'
           )}
         >
           <div className="flex items-start gap-2">
-            <span className={cn('mt-0.5 flex size-6 items-center justify-center rounded-md', status.chip)}>
+            <span
+              className={cn(
+                'mt-0.5 flex size-6 items-center justify-center rounded-xs',
+                CHIPS[status.tone] || CHIPS.neutral
+              )}
+            >
               <Icon className="size-3.5" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-fg">
+              <p className="text-sm font-semibold text-text">
                 {status.label}
               </p>
               <p className="mt-1 text-[13px] leading-snug text-muted">
@@ -137,7 +147,7 @@ export default function ProvenancePopover({ stop, className }) {
           <dl className="mt-3 space-y-1.5 border-t border-line pt-3 text-[13px]">
             <Row label="Suggested by">
               <span className="inline-flex items-center gap-1">
-                <Sparkles className="size-3 text-primary" aria-hidden="true" />
+                <Sparkles className="size-3 text-ink" aria-hidden="true" />
                 Language model
               </span>
             </Row>
@@ -177,7 +187,9 @@ export default function ProvenancePopover({ stop, className }) {
             ) : null}
 
             <Row label="Counts towards score">
-              <span className={status.counts ? 'text-verified' : 'text-estimate'}>
+              <span
+                className={status.counts ? 'text-verified-text' : 'text-estimate-text'}
+              >
                 {status.counts ? 'Yes' : 'No'}
               </span>
             </Row>
@@ -188,7 +200,7 @@ export default function ProvenancePopover({ stop, className }) {
               href={osmLink}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-medium text-primary underline-offset-4 hover:underline"
+              className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-medium text-ink underline-offset-4 hover:underline"
             >
               Check it yourself on OpenStreetMap
               <ExternalLink className="size-3.5" aria-hidden="true" />
@@ -201,7 +213,7 @@ export default function ProvenancePopover({ stop, className }) {
             checked.
           </p>
 
-          <Popover.Arrow className="fill-[var(--surface)]" />
+          <Popover.Arrow className="fill-[var(--color-surface)]" />
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
@@ -212,7 +224,7 @@ function Row({ label, children }) {
   return (
     <div className="flex gap-3">
       <dt className="w-32 shrink-0 text-subtle">{label}</dt>
-      <dd className="min-w-0 flex-1 text-fg">{children}</dd>
+      <dd className="min-w-0 flex-1 text-text">{children}</dd>
     </div>
   );
 }

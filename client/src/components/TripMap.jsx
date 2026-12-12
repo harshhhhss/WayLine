@@ -11,15 +11,27 @@ import L from 'leaflet';
 
 import { formatMinutes, formatMoney } from '../dayColors.js';
 import { getTileConfig } from '../api.js';
+import { statusOf } from './ui/badge.jsx';
 
 /**
  * Numbered pin built from a divIcon, so no marker image assets are needed and
  * the colour can follow the active day.
  */
-function numberedIcon(number, color) {
+function numberedIcon(number, color, active = false) {
+  /*
+   * The pin is coloured by VERIFICATION STATUS, not by day.
+   *
+   * The day already has a tab and a heading; what the map can say that
+   * nothing else can is "these three were found and that one was not",
+   * in the place where you are looking at where they are. The legend
+   * under the map names the three colours.
+   */
+  const ring = active
+    ? 'box-shadow:0 0 0 4px rgba(47,111,208,0.35);transform:scale(1.18)'
+    : '';
   return L.divIcon({
-    className: 'map-pin-wrapper',
-    html: `<span class="map-pin" style="background:${color}">${number}</span>`,
+    className: `map-pin-wrapper${active ? ' is-active' : ''}`,
+    html: `<span class="map-pin" style="background:${color};${ring}">${number}</span>`,
     iconSize: [30, 30],
     iconAnchor: [15, 15],
     popupAnchor: [0, -16],
@@ -92,7 +104,7 @@ function useTileConfig() {
   return config;
 }
 
-export default function TripMap({ day, color }) {
+export default function TripMap({ day, color, activeStop = null, onActivate }) {
   const tiles = useTileConfig();
 
   const stops = useMemo(
@@ -137,7 +149,27 @@ export default function TripMap({ day, color }) {
           <Marker
             key={`${stop.name}-${index}`}
             position={[stop.lat, stop.lng]}
-            icon={numberedIcon(stop.order, color)}
+            icon={numberedIcon(
+              stop.order,
+              statusOf(stop).pin,
+              activeStop === stop.name
+            )}
+            eventHandlers={{
+              mouseover: () => onActivate?.(stop.name),
+              mouseout: () => onActivate?.(null),
+              /*
+               * Clicking a pin scrolls its row into view. The map and
+               * the list are two views of one thing, so acting on one
+               * has to move the other - otherwise a pin in the corner
+               * of a 15-stop trip is unfindable in the list.
+               */
+              click: () => {
+                onActivate?.(stop.name);
+                document
+                  .querySelector(`[data-stop="${CSS.escape(stop.name)}"]`)
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              },
+            }}
           >
             <Popup>
               <strong>

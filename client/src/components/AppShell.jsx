@@ -88,7 +88,7 @@ export function TopNav({ view, onNavigate }) {
               <button
                 key={item.id}
                 type="button"
-                className="inline-flex items-center gap-1.5 rounded-xs font-medium text-text transition-colors hover:text-ink-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink aria-[current=page]:text-ink-dark"
+                className="inline-flex items-center gap-1.5 rounded-xs font-medium text-text transition-colors hover:text-ink-on-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink aria-[current=page]:text-ink-on-tint"
                 aria-current={view === item.id ? 'page' : undefined}
                 onClick={() => onNavigate(item.id)}
               >

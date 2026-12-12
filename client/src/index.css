@@ -106,9 +106,8 @@
    * the whole ramp the canvas uses: base, dark (hover/pressed) and a
    * tint for selected chips and soft fills.
    * ------------------------------------------------------------------ */
-  --color-ink: #2f6fd0;
-  --color-ink-dark: #1f55a8;
-  --color-ink-tint: #eaf1fc;
+  /* Themed; declared in tokens.css as the accent trio. In light mode
+     they are exactly these three canvas values. */
 
   /*
    * Numbered aliases, kept only because a handful of components written
@@ -129,8 +128,12 @@
    * mode. Their LIGHT values are the canvas values. Defining them in
    * both places would mean two sources disagreeing.
    * ------------------------------------------------------------------ */
-  --color-page: #f2f4f7;
-  --color-surface-alt: #f8fafc;
+  /* `page`, `surface-alt`, `text`, `faint`, `line-soft` and the two
+     verification pairs are NOT here: they change with the theme, so
+     tokens.css declares them per theme and the `@theme inline` block
+     below points the Tailwind names at them. Declaring them in both
+     places is how the trip page ended up drawing near-black text on
+     near-black cards in dark mode. */
   --color-footer: #1b2430;
   /* The flat scrim over the hero photograph. Flat, not a gradient: the
      canvas is explicit that there are no gradients anywhere. */
@@ -139,9 +142,8 @@
   --color-photo-fallback: #34506f;
 
   /* ------------------------------ Type ----------------------------- */
-  --color-text: #1c2530;
-  --color-faint: #9aa6b6;
-  /* On the dark utility strip and in the footer. */
+  /* On the dark utility strip and in the footer, which are dark in both
+     themes - so this one really is theme-independent. */
   --color-on-dark: #c9d1db;
 
   /* ----------------------------- Lines ----------------------------- *
@@ -149,8 +151,7 @@
    * `line-strong` separates fields inside the search row, `line-soft`
    * divides rows inside a card.
    * ------------------------------------------------------------------ */
-  --color-line-strong: #cfd6e0;
-  --color-line-soft: #e6eaf0;
+  /* Both are themed; see the note above. */
 
   /* --------------------------- Verification ------------------------ *
    * These two carry MEANING and may never be used decoratively.
@@ -158,13 +159,7 @@
    * Each has a background and a darker text colour, because the badge
    * sits on the tint and must still clear AA.
    * ------------------------------------------------------------------ */
-  --color-verified: #11845c;
-  --color-verified-text: #0d6b49;
-  --color-verified-bg: #e6f4ee;
-
-  --color-estimate: #b8740a;
-  --color-estimate-text: #8f5a05;
-  --color-estimate-bg: #fdf3e1;
+  /* Themed; declared in tokens.css for each theme. */
 
   /* ------------------------------ Type ----------------------------- *
    * ONE typeface. The canvas has no display font and no second family;
@@ -215,6 +210,38 @@
   --color-primary-soft: var(--accent-soft-bg);
   --color-primary-soft-fg: var(--accent-soft-text);
   --color-on-primary: var(--brand-contrast);
+
+  /* ---------------------- The canvas palette ----------------------- *
+   * `ink` IS the accent and `text` IS the body colour - the canvas gave
+   * them better names, not different values. Pointing them at the same
+   * variables means the theme toggle moves the whole product at once
+   * instead of moving half of it.
+   * ------------------------------------------------------------------ */
+  --color-ink: var(--accent);
+  /* The pressed shade of a SOLID ink fill. Darker than ink in light,
+     and still a fill you can put `on-ink` on in dark. */
+  --color-ink-dark: var(--accent-strong);
+  /* The pale wash in light, a deep wash in dark. */
+  --color-ink-tint: var(--accent-soft-bg);
+  /* Ink TEXT, on that wash. The one that has to invert. */
+  --color-ink-on-tint: var(--accent-soft-text);
+  /* The foreground on a solid ink fill: white in light, near-black in
+     dark, because the dark accent is a pale blue. */
+  --color-on-ink: var(--brand-contrast);
+
+  --color-text: var(--text);
+  --color-page: var(--wl-page);
+  --color-surface-alt: var(--wl-surface-alt);
+  --color-faint: var(--wl-faint);
+  --color-line-soft: var(--wl-line-soft);
+
+  --color-verified: var(--wl-verified);
+  --color-verified-text: var(--wl-verified-text);
+  --color-verified-bg: var(--wl-verified-bg);
+
+  --color-estimate: var(--wl-estimate);
+  --color-estimate-text: var(--wl-estimate-text);
+  --color-estimate-bg: var(--wl-estimate-bg);
 }
 
 /* -------------------------------------------------------------------- *
