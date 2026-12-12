@@ -1,0 +1,56 @@
+{
+  "//": [
+    "Lighthouse CI, run against the PRODUCTION build served by vite preview.",
+    "",
+    "Three runs, median reported. Lighthouse is noisy on shared CI runners -",
+    "measured locally on a loaded machine the same page scored 62, 70 and 76",
+    "in consecutive runs - so a single run is not a number anybody should act",
+    "on, and a single run as a merge gate would block pull requests at random.",
+    "",
+    "The assertions below are deliberately LOOSE and advisory. The job's",
+    "purpose is to produce a report you can read and compare over time, not",
+    "to fail a build because a runner was busy. Tighten them once there is a",
+    "baseline from a few dozen runs on the same hardware."
+  ],
+
+  "ci": {
+    "collect": {
+      "numberOfRuns": 3,
+      "startServerCommand": "npx vite preview --port 4173 --strictPort",
+      "startServerReadyPattern": "Local:",
+      "startServerReadyTimeout": 60000,
+      "url": ["http://localhost:4173/"],
+      "settings": {
+        "preset": "desktop",
+        "chromeFlags": "--no-sandbox --headless=new",
+        "//": "Only the landing page. The trip page needs seeded localStorage, which Lighthouse cannot provide - see docs/unverified.md.",
+        "skipAudits": ["uses-http2", "canonical"]
+      }
+    },
+
+    "assert": {
+      "assertions": {
+        "//": "Accessibility and best-practices are stable and ours to control, so they are held high. Performance is runner-dependent and only warns.",
+        "categories:accessibility": ["error", { "minScore": 0.95 }],
+        "categories:best-practices": ["error", { "minScore": 0.95 }],
+        "categories:seo": ["error", { "minScore": 0.9 }],
+        "categories:performance": ["warn", { "minScore": 0.8 }],
+
+        "//2": "Layout stability is a real regression signal and is not noisy.",
+        "cumulative-layout-shift": ["error", { "maxNumericValue": 0.1 }],
+
+        "//3": "These two swing with runner load; reported, never enforced.",
+        "total-blocking-time": "off",
+        "largest-contentful-paint": "off",
+        "unused-javascript": "off",
+        "uses-responsive-images": "off",
+        "uses-long-cache-ttl": "off"
+      }
+    },
+
+    "upload": {
+      "//": "Public temporary storage gives a shareable report URL per run with no account. The raw .report.json is also uploaded as a workflow artifact, which is what to diff.",
+      "target": "temporary-public-storage"
+    }
+  }
+}

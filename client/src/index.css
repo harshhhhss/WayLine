@@ -60,6 +60,16 @@
    `components.components` for no benefit. */
 @import './styles/search-bar.css';
 
+/* Restyles the Getting there panel to the Phase B system without touching
+   its markup. Scoped under .wl-panel so the stay and review panels, which
+   share its class names, are not redesigned by accident. */
+@import './styles/panel.css';
+
+/* Motion, from the design canvas. In the components layer so a utility
+   can still override a transition, and because every class in it honours
+   prefers-reduced-motion. */
+@import './styles/motion.css';
+
 /* ==================================================================== *
  * Theme
  *
@@ -79,81 +89,114 @@
  * ==================================================================== */
 
 @theme {
-  /* ---------------------------- Ink Blue --------------------------- */
-  /* Primary. Carries actions and active states, nothing else. */
-  --color-ink-50: #eef4fd;
-  --color-ink-100: #d8e6fb;
-  --color-ink-200: #b4cef6;
-  --color-ink-300: #85afef;
-  --color-ink-400: #578ce3;
+  /* ==================================================================
+   * Taken from the approved design canvas, not invented here.
+   *
+   * The canvas is four artboards of a dense Indian booking portal -
+   * MakeMyTrip and Goibibo are the reference, not a SaaS landing page.
+   * Every value below was read out of its source, so if a component and
+   * the canvas disagree, the canvas is right.
+   *
+   * THE RULE THAT MATTERS: no component hard-codes a hex. If a colour is
+   * not in this block it does not exist in the product.
+   * ================================================================== */
+
+  /* ---------------------------- Ink Blue --------------------------- *
+   * Primary. Actions and active states, nothing else. Three values is
+   * the whole ramp the canvas uses: base, dark (hover/pressed) and a
+   * tint for selected chips and soft fills.
+   * ------------------------------------------------------------------ */
+  --color-ink: #2f6fd0;
+  --color-ink-dark: #1f55a8;
+  --color-ink-tint: #eaf1fc;
+
+  /*
+   * Numbered aliases, kept only because a handful of components written
+   * before the canvas existed still say `bg-ink-800`. They are the same
+   * three colours, not a wider ramp - a ramp would invite someone to
+   * reach for a shade the design does not have. Retire them as those
+   * components are rewritten.
+   */
   --color-ink-500: #2f6fd0;
-  --color-ink-600: #2459ad;
-  --color-ink-700: #1e478b;
-  --color-ink-800: #1a3b71;
-  --color-ink-900: #16305c;
+  --color-ink-700: #1f55a8;
+  --color-ink-800: #1b2430;
+  --color-ink-900: #16233a;
+  --color-ink-0: #ffffff;
 
-  /* ---------------------------- Neutrals --------------------------- */
-  --color-slate-0: #ffffff;
-  --color-slate-25: #fbfcfd;
-  --color-slate-50: #f6f8fa;
-  --color-slate-100: #eef1f5;
-  --color-slate-200: #e0e5ec;
-  --color-slate-300: #c8d0da;
-  --color-slate-400: #9aa6b5;
-  --color-slate-500: #6f7d8f;
-  --color-slate-600: #556273;
-  --color-slate-700: #3d4857;
-  --color-slate-800: #27303c;
-  --color-slate-900: #171d26;
-  --color-slate-950: #0d1117;
+  /* ---------------------------- Surfaces --------------------------- *
+   * `surface`, `muted`, `subtle` and `line` are deliberately NOT here:
+   * they are themed, so tokens.css owns them and flips them for dark
+   * mode. Their LIGHT values are the canvas values. Defining them in
+   * both places would mean two sources disagreeing.
+   * ------------------------------------------------------------------ */
+  --color-page: #f2f4f7;
+  --color-surface-alt: #f8fafc;
+  --color-footer: #1b2430;
+  /* The flat scrim over the hero photograph. Flat, not a gradient: the
+     canvas is explicit that there are no gradients anywhere. */
+  --color-scrim: rgba(14, 24, 38, 0.42);
+  /* Stand-in behind a hero photo that has not loaded or does not exist. */
+  --color-photo-fallback: #34506f;
 
-  /* --------------------------- Semantic ---------------------------- *
-   * Fixed by the brief and not up for reinterpretation: these two mean
-   * "checked" and "estimated" everywhere in the product, so they are
-   * the same colour in every theme and may not be used decoratively.
+  /* ------------------------------ Type ----------------------------- */
+  --color-text: #1c2530;
+  --color-faint: #9aa6b6;
+  /* On the dark utility strip and in the footer. */
+  --color-on-dark: #c9d1db;
+
+  /* ----------------------------- Lines ----------------------------- *
+   * Three weights, all 1px. `line` is the default card and nav border,
+   * `line-strong` separates fields inside the search row, `line-soft`
+   * divides rows inside a card.
+   * ------------------------------------------------------------------ */
+  --color-line-strong: #cfd6e0;
+  --color-line-soft: #e6eaf0;
+
+  /* --------------------------- Verification ------------------------ *
+   * These two carry MEANING and may never be used decoratively.
+   * Green = checked against the map. Amber = estimated or unconfirmed.
+   * Each has a background and a darker text colour, because the badge
+   * sits on the tint and must still clear AA.
    * ------------------------------------------------------------------ */
   --color-verified: #11845c;
-  --color-verified-soft: #d7f2e6;
+  --color-verified-text: #0d6b49;
+  --color-verified-bg: #e6f4ee;
+
   --color-estimate: #b8740a;
-  --color-estimate-soft: #ffedc9;
-  --color-flag: #c0392f;
-  --color-flag-soft: #fde8e6;
+  --color-estimate-text: #8f5a05;
+  --color-estimate-bg: #fdf3e1;
 
-  /* -------------------------- Terracotta --------------------------- *
-   * Secondary accent. Permitted ONLY on photographic overlays, where a
-   * blue accent disappears into the sky. It must never carry meaning -
-   * if a colour tells the user something, it is one of the three above.
+  /* ------------------------------ Type ----------------------------- *
+   * ONE typeface. The canvas has no display font and no second family;
+   * weight and size do all the work, 400 through 800.
    * ------------------------------------------------------------------ */
-  --color-terracotta-400: #d9775a;
-  --color-terracotta-500: #c45c3e;
-  --color-terracotta-600: #a44930;
-
-  /* ----------------------------- Type ------------------------------ */
-  --font-display: 'Plus Jakarta Sans Variable', 'Segoe UI', system-ui,
-    -apple-system, 'Helvetica Neue', Arial, sans-serif;
-  --font-sans: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto,
-    'Helvetica Neue', Arial, sans-serif;
+  --font-sans: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI',
+    Roboto, 'Helvetica Neue', Arial, sans-serif;
 
   /* ----------------------------- Radii ----------------------------- *
-   * Capped at 12px by the brief, so the scale simply stops there.
+   * 4 to 6px. Pills (999px) are allowed on exactly two things: interest
+   * chips and the main CTA. Anything else with a pill radius is a bug.
    * ------------------------------------------------------------------ */
   --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
-  --radius-xl: 12px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 6px;
+  --radius-xl: 6px;
+  --radius-pill: 999px;
 
   /* --------------------------- Elevation --------------------------- *
-   * Two steps, both nearly invisible. The content is photographs and
-   * numbers; chrome that competes with either makes it harder to read.
+   * One shadow, barely there, used on the search widget where it
+   * overlaps the hero. No soft glows: the canvas separates things with
+   * 1px borders, not with blur.
    * ------------------------------------------------------------------ */
-  --shadow-card: 0 1px 2px rgba(13, 17, 23, 0.06),
-    0 2px 8px -4px rgba(13, 17, 23, 0.1);
-  --shadow-raised: 0 2px 4px rgba(13, 17, 23, 0.05),
-    0 12px 32px -12px rgba(13, 17, 23, 0.2);
+  --shadow-widget: 0 1px 3px rgba(20, 30, 45, 0.12);
 
-  /* ---------------------------- Layout ----------------------------- */
-  --container-content: 1200px;
+  /* ---------------------------- Layout ----------------------------- *
+   * The canvas gutters the 1440px artboards at 120px, which is what
+   * makes it read as dense rather than airy.
+   * ------------------------------------------------------------------ */
+  --container-page: 1200px;
+  --spacing-gutter: 120px;
 }
 
 @theme inline {

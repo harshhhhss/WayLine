@@ -129,7 +129,7 @@ function StopCard({
       {/* ---------------------------- time ---------------------------- */}
       <div className="flex w-10 shrink-0 flex-col items-end pt-0.5 text-right sm:w-12">
         <span
-          className="font-display text-sm font-semibold text-fg tabular"
+          className="text-sm font-semibold text-fg tabular"
           data-testid="stop-start"
         >
           {stop.startTime}
@@ -161,7 +161,7 @@ function StopCard({
           */}
         <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
           <div className="min-w-0 flex-1 basis-[60%]">
-            <h4 className="font-display text-sm font-semibold text-fg">
+            <h4 className="text-sm font-semibold text-fg">
               <span className="align-middle" data-testid="stop-name">
                 {stop.name}
               </span>
@@ -253,7 +253,14 @@ function StopCard({
                 aria-label={
                   locked
                     ? `${stop.name} is locked and cannot be moved`
-                    : `Move ${stop.name}. Press space, then use the arrow keys.`
+                    : `Move ${stop.name} to another day. Press space, then use ` +
+                      `the arrow keys. The order within a day is chosen by the ` +
+                      `optimizer, not by dragging.`
+                }
+                title={
+                  locked
+                    ? 'Locked — unlock it to move it'
+                    : 'Drag to another DAY. Order within a day is set by the optimizer to shorten the route — see “Why this order”.'
                 }
                 data-testid="drag-handle"
                 className={cn(

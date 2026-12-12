@@ -6,6 +6,8 @@ import mongoose from 'mongoose';
 import { config, configErrors, auditConfig } from './config/index.js';
 import { catalogueRows } from './config/services.js';
 import { connectDatabase, isConnected } from './db.js';
+import { initStore } from './stores/index.js';
+import { configureBreaker, geocoderBreaker } from './services/geocoding/breaker.js';
 
 import {
   securityHeaders,
@@ -31,6 +33,9 @@ import hotelsRouter from './routes/hotels.js';
 import placesRouter from './routes/places.js';
 import photosRouter from './routes/photos.js';
 import tilesRouter from './routes/tiles.js';
+import accountRouter from './routes/account.js';
+import v1Router from './routes/v1.js';
+import widgetRouter from './routes/widget.js';
 
 import { describeLlm, isLlmConfigured } from './services/llm/index.js';
 import { describeProviders } from './services/providers/index.js';
@@ -67,10 +72,25 @@ app.use(accessLog());
  */
 app.use('/api/tiles', tileLimiter());
 app.use('/api/photos', photoLimiter());
+
+/*
+ * The general limiter is built ONCE, here, and then applied conditionally.
+ *
+ * It was previously constructed inside the handler - `generalLimiter()(req,
+ * res, next)` - which creates a brand new limiter, with an empty counter,
+ * on every single request. The effect is a rate limiter that never limits
+ * anything, silently: it has middleware installed, it returns the right
+ * headers, and the count resets before it can ever be exceeded.
+ *
+ * express-rate-limit now detects this and throws, which is how it was
+ * found. Hold the instance.
+ */
+const general = generalLimiter();
+
 app.use((req, res, next) =>
   req.path.startsWith('/api/tiles') || req.path.startsWith('/api/photos')
     ? next()
-    : generalLimiter()(req, res, next)
+    : general(req, res, next)
 );
 app.use(express.json({ limit: config.JSON_BODY_LIMIT }));
 
@@ -99,6 +119,12 @@ app.get('/api/health', (req, res) => {
 
     providers: {
       geocoding: config.GEOCODER_PROVIDERS,
+      /*
+       * The breaker's live view. An operator seeing a provider stuck open
+       * is seeing the real reason their results changed shape, which is
+       * otherwise invisible and extremely confusing.
+       */
+      geocoderBreakers: geocoderBreaker.describe(),
       routing: config.ROUTING_PROVIDER,
       tiles: config.TILE_PROVIDER,
       photos: config.PHOTO_PROVIDER,
@@ -150,14 +176,39 @@ app.get('/api/compliance', (req, res) => {
 // '/reschedule' as a trip id.
 app.use('/api/trips', rescheduleRouter);
 app.use('/api/trips', insightsRouter);
-// Tweaking costs a model call, so it shares planning's tighter budget.
-app.use('/api/trips', planLimiter(), tweakRouter);
-app.use('/api/trips', planLimiter(), tripsRouter);
+
+/*
+ * ONE limiter instance, shared by planning and tweaking.
+ *
+ * Calling planLimiter() twice built two independent counters, so a caller
+ * got the full budget on /plan AND the full budget on /tweak - double what
+ * was intended, for two operations that cost the same model call. Sharing
+ * the instance is what the comment always claimed was happening.
+ */
+const planning = planLimiter();
+
+app.use('/api/trips', planning, tweakRouter);
+app.use('/api/trips', planning, tripsRouter);
 app.use('/api/transport', transportRouter);
 app.use('/api/hotels', hotelsRouter);
 app.use('/api/places', placesRouter);
 app.use('/api/photos', photosRouter);
 app.use('/api/tiles', tilesRouter);
+
+/*
+ * The dashboard surface (a human with a session) and the public API (a
+ * machine with a key). Deliberately separate mounts with separate
+ * middleware - see middleware/tenant.js for why neither accepts the
+ * other's credential.
+ */
+app.use('/api/account', accountRouter);
+/*
+ * The widget mounts BEFORE v1Router, because v1Router applies
+ * requireApiKey() to everything under it and the embed deliberately has
+ * no key - see the security note in routes/widget.js.
+ */
+app.use('/v1', widgetRouter);
+app.use('/v1', v1Router);
 
 app.use(notFound());
 app.use(errorHandler());
@@ -199,6 +250,11 @@ export function reportStartupAudit(log = logger) {
 async function start() {
   installProcessHandlers();
 
+  configureBreaker({
+    threshold: config.GEOCODER_BREAKER_THRESHOLD,
+    cooldownMs: config.GEOCODER_BREAKER_COOLDOWN_MS,
+  });
+
   if (!reportStartupAudit()) {
     process.exit(1);
     return;
@@ -206,6 +262,10 @@ async function start() {
 
   // Never fatal: planning works without a database.
   await connectDatabase();
+
+  // AFTER the connection attempt, so the choice reflects whether Mongo
+  // actually answered rather than whether a URI happened to be set.
+  await initStore();
 
   if (!hasContact()) {
     logger.warn(

@@ -125,7 +125,7 @@ export default function ProvenancePopover({ stop, className }) {
               <Icon className="size-3.5" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <p className="font-display text-sm font-semibold text-fg">
+              <p className="text-sm font-semibold text-fg">
                 {status.label}
               </p>
               <p className="mt-1 text-[13px] leading-snug text-muted">

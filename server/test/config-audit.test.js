@@ -35,6 +35,8 @@ const PROD = {
   WAYLINE_CONTACT: 'ops@example.com',
   MONGO_URI: 'mongodb://127.0.0.1:27017/wayline',
   GEMINI_API_KEY: 'placeholder-not-a-real-key',
+  // Long enough to clear the minimum; see the AUTH_SECRET tests below.
+  AUTH_SECRET: 'a-test-signing-secret-at-least-32-chars',
 };
 
 const audit = (env) => {
@@ -61,6 +63,24 @@ test('production on the default public geocoders refuses to start', () => {
 test('production on OSM tiles refuses to start', () => {
   const { fatal } = audit({ ...PROD, GEOCODER_PROVIDERS: 'mapbox', MAPBOX_TOKEN: 'pk.x' });
   assert.match(fatal.join('\n'), /OpenStreetMap standard tiles/);
+});
+
+test('a missing AUTH_SECRET is fatal in production', () => {
+  // A generated secret would differ between instances and change on every
+  // restart, so every session would break on deploy - and a hard-coded
+  // fallback would be shared by everyone who forgot to set it.
+  const { fatal } = audit({ ...PROD, AUTH_SECRET: '' });
+  assert.match(fatal.join('\n'), /AUTH_SECRET/);
+});
+
+test('a short AUTH_SECRET is fatal in production and a warning elsewhere', () => {
+  const short = { ...PROD, AUTH_SECRET: 'too-short' };
+
+  assert.match(audit(short).fatal.join('\n'), /AUTH_SECRET/);
+  assert.match(
+    audit({ NODE_ENV: 'development', AUTH_SECRET: 'too-short' }).warnings.join('\n'),
+    /AUTH_SECRET/
+  );
 });
 
 test('an empty CORS allow-list is fatal in production', () => {

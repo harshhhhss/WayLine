@@ -230,7 +230,12 @@ export function validatePlanRequest(body = {}) {
  * @param {object} value  a validated request
  * @param {object} [options] {onStage} progress callback, passed to the planner
  */
-async function buildPlan(value, { onStage } = {}) {
+/*
+ * Exported so the public /v1 API plans through exactly the same code path
+ * as the first-party client. A second planning implementation for the API
+ * is how the two drift, and the API is the one with a published contract.
+ */
+export async function buildPlan(value, { onStage } = {}) {
   const {
     cities,
     budget,
@@ -339,7 +344,7 @@ async function buildPlan(value, { onStage } = {}) {
 }
 
 /** Map a planning failure onto an HTTP status and a safe message. */
-function mapPlanError(err) {
+export function mapPlanError(err) {
   if (err instanceof GeminiError) {
     return { status: err.status, error: err.message, details: err.details };
   }

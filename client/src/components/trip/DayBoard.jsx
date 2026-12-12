@@ -60,7 +60,7 @@ function DayColumn({ day, locked, onToggleLock, onRemove, isOver }) {
       aria-label={`Day ${day.day}${day.city ? `, ${day.city}` : ''}`}
     >
       <header className="mb-3 flex flex-wrap items-baseline justify-between gap-2 px-1">
-        <h3 className="font-display text-base font-bold text-fg">
+        <h3 className="text-base font-bold text-fg">
           Day {day.day}
           {day.date ? (
             <span className="ml-2 text-[13px] font-normal text-muted">
@@ -265,7 +265,7 @@ export default function DayBoard({
       <DragOverlay>
         {activeStop ? (
           <div className="pointer-events-none rounded-xl border border-primary bg-surface p-3 shadow-raised">
-            <p className="font-display text-sm font-semibold text-fg">
+            <p className="text-sm font-semibold text-fg">
               {activeStop.name}
             </p>
             <p className="text-[12px] text-muted">
@@ -280,11 +280,29 @@ export default function DayBoard({
         {announcement}
       </span>
 
-      <p className="mt-3 flex items-center gap-2 text-[12px] text-subtle">
-        <CalendarDays className="size-3.5" aria-hidden="true" />
-        Drag a stop onto another day, or press space on its handle and use
-        the arrow keys. Times are recalculated by the optimizer, not by the
-        browser.
+      {/*
+        * Says plainly what dragging does and does not control.
+        *
+        * Without this, dragging a stop a few rows up and watching it snap
+        * back reads as a broken feature rather than as a deliberate
+        * division of labour - so the note names the division and links to
+        * the panel that shows what the optimizer's ordering bought.
+        */}
+      <p className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] text-subtle">
+        <CalendarDays className="size-3.5 shrink-0" aria-hidden="true" />
+        <span>
+          Drag a stop onto <strong className="font-medium text-muted">another day</strong>, or
+          press space on its handle and use the arrow keys. The order{' '}
+          <em>within</em> a day is chosen by the optimizer to shorten the
+          route, so it cannot be dragged.
+        </span>
+        <a
+          href="#why-this-order"
+          className="font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          data-testid="why-this-order-link"
+        >
+          Why this order?
+        </a>
       </p>
     </DndContext>
   );

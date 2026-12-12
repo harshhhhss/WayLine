@@ -29,6 +29,7 @@
 import { haversineKm } from '../utils/geo.js';
 import { userAgent } from './identity.js';
 import { mapboxBackend } from './geocoding/mapbox.js';
+import { geocoderBreaker } from './geocoding/breaker.js';
 
 const PHOTON_URL = 'https://photon.komoot.io/api';
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
@@ -225,9 +226,24 @@ async function waitForSlot(backend) {
   if (wait > 0) await sleep(wait);
 }
 
-/** Exposed for tests, which must not inherit another test's gate. */
+/**
+ * Exposed for tests, which must not inherit another test's state.
+ *
+ * Clears the circuit breaker as well as the rate gates, and that is not a
+ * convenience - it is required for correctness of the suite. Both are
+ * process-wide by design, so without this a test that simulates a provider
+ * outage leaves the breaker OPEN, and the next test's lookups are skipped
+ * rather than attempted. The symptom is a confirmed place arriving as
+ * `unchecked`, in a test that has nothing to do with outages and did
+ * nothing wrong.
+ *
+ * Every geocoder test already calls this, so the fix needed no test
+ * changes - which is also the argument for putting it here rather than
+ * exporting a second reset nobody remembers to call.
+ */
 export function resetRateGates() {
   nextAllowedAt.clear();
+  geocoderBreaker.reset();
 }
 
 /** Within this distance of the model's coordinate, the model was right. */
@@ -341,13 +357,40 @@ async function backendSearch(
  *
  * @throws {GeocoderUnavailable} when every backend failed
  */
-async function geocodeSearch(query, { lat, lng, limit = 5, fetchImpl = fetch, env = process.env } = {}) {
+async function geocodeSearch(
+  query,
+  {
+    lat,
+    lng,
+    limit = 5,
+    fetchImpl = fetch,
+    env = process.env,
+    breaker = geocoderBreaker,
+  } = {}
+) {
   const names = backendOrder(env);
   const failures = [];
+  const skipped = [];
 
   for (const name of names) {
     const backend = BACKENDS[name];
     if (!backend) continue;
+
+    /*
+     * The ONLY thing the breaker is allowed to do: decide whether this
+     * backend is tried at all.
+     *
+     * Everything past this point - what counts as an answer, how
+     * candidates are ranked, the anchor gate, the name guard, the
+     * confirmed/corrected/unconfirmed split - is untouched and cannot see
+     * the breaker. With every provider healthy no breaker ever opens, so
+     * this loop behaves exactly as it did before the breaker existed.
+     */
+    if (!breaker.allow(name)) {
+      const seconds = Math.round(breaker.cooldownRemaining(name) / 1000);
+      skipped.push(`${name} skipped (circuit open, retry in ${seconds}s)`);
+      continue;
+    }
 
     try {
       const features = await backendSearch(backend, query, {
@@ -357,14 +400,25 @@ async function geocodeSearch(query, { lat, lng, limit = 5, fetchImpl = fetch, en
         fetchImpl,
         env,
       });
+      breaker.recordSuccess(name);
       return { features, provider: backend.name };
     } catch (err) {
+      breaker.recordFailure(name);
       failures.push(err.message);
     }
   }
 
+  /*
+   * Every backend either failed or was skipped.
+   *
+   * Note that this is the SAME outcome the caller already handled when
+   * every provider failed - the place is reported unconfirmed and nothing
+   * is claimed about it. Skipping fast rather than timing out slowly does
+   * not change the answer, only how long it takes to arrive, which is the
+   * entire point.
+   */
   throw new GeocoderUnavailable(
-    failures.length ? failures.join('; ') : 'no geocoder configured'
+    [...failures, ...skipped].join('; ') || 'no geocoder configured'
   );
 }
 
@@ -613,14 +667,19 @@ function isBetterCandidate(a, b) {
  */
 export async function geocodeDestination(
   destination,
-  { fetchImpl = fetch, env = process.env } = {}
+  { fetchImpl = fetch, env = process.env, breaker = geocoderBreaker } = {}
 ) {
   const query = String(destination ?? '').trim();
   if (query.length < 2) return null;
 
   let features;
   try {
-    ({ features } = await geocodeSearch(query, { limit: 5, fetchImpl, env }));
+    ({ features } = await geocodeSearch(query, {
+      limit: 5,
+      fetchImpl,
+      env,
+      breaker,
+    }));
   } catch {
     // The destination lookup is a convenience, not a requirement.
     return null;
@@ -656,17 +715,31 @@ export async function geocodeDestination(
  */
 export async function suggestDestinations(
   query,
-  { limit = 6, fetchImpl = fetch, env = process.env } = {}
+  {
+    limit = 6,
+    fetchImpl = fetch,
+    env = process.env,
+    breaker = geocoderBreaker,
+  } = {}
 ) {
   const text = String(query ?? '').trim();
   if (text.length < 2) return [];
 
   let features;
   try {
+    /*
+     * The breaker matters most on THIS path.
+     *
+     * Autocomplete fires on every few keystrokes and a user is watching
+     * the field. With an unreachable first provider this call measured
+     * 25.6s against 1.0s on a healthy chain, because every request paid
+     * the dead provider's full retry budget before falling through.
+     */
     ({ features } = await geocodeSearch(text, {
       limit: Math.min(10, Math.max(1, limit)),
       fetchImpl,
       env,
+      breaker,
     }));
   } catch {
     return [];
@@ -781,7 +854,15 @@ export function buildFallbackQueries(name, destination) {
  */
 export async function verifyPlace(
   place,
-  { anchor, destination, fetchImpl = fetch, env = process.env } = {}
+  {
+    anchor,
+    destination,
+    fetchImpl = fetch,
+    env = process.env,
+    // Injectable so a test can drive the breaker with its own clock.
+    // Defaults to the process-wide one, which is the point of it.
+    breaker = geocoderBreaker,
+  } = {}
 ) {
   const original = { lat: place.lat, lng: place.lng };
   const hasOriginal =
@@ -867,6 +948,7 @@ export async function verifyPlace(
         lng: anchor?.lng,
         fetchImpl,
         env,
+        breaker,
       }));
     } catch (err) {
       // Remember it, but keep trying the other variants.
@@ -1022,6 +1104,7 @@ export async function geocodePlaces(
     fetchImpl = fetch,
     env = process.env,
     concurrency = MAX_CONCURRENCY,
+    breaker = geocoderBreaker,
   } = {}
 ) {
   const list = Array.isArray(places) ? places : [];
@@ -1041,6 +1124,7 @@ export async function geocodePlaces(
     const destinationPoint = await geocodeDestination(destination, {
       fetchImpl,
       env,
+      breaker,
     });
     if (destinationPoint) {
       resolvedAnchor = { lat: destinationPoint.lat, lng: destinationPoint.lng };
@@ -1058,6 +1142,7 @@ export async function geocodePlaces(
         destination,
         fetchImpl,
         env,
+        breaker,
       })
   );
 

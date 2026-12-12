@@ -28,11 +28,20 @@ export default function DestinationAutocomplete({
   placeholder = 'Kyoto, Hallstatt, Lisbon…',
   error,
   autoFocus = false,
+  /**
+   * `field` renders it as a cell of the landing page's search row: a
+   * small caps label over a 26px value, no box of its own, because the
+   * row already draws one around all five cells.
+   */
+  variant = 'default',
 }) {
+  const asField = variant === 'field';
   const [suggestions, setSuggestions] = useState([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [cursor, setCursor] = useState(-1);
+  /** The chosen suggestion's region line, shown under the field value. */
+  const [chosenContext, setChosenContext] = useState('');
   /** Set once a suggestion is taken, so we do not immediately re-query it. */
   const justPicked = useRef(false);
 
@@ -98,6 +107,7 @@ export default function DestinationAutocomplete({
   const pick = useCallback(
     (suggestion) => {
       justPicked.current = true;
+      setChosenContext(suggestion.context || '');
       onChange(suggestion.name);
       onSelect?.(suggestion);
       setOpen(false);
@@ -148,16 +158,35 @@ export default function DestinationAutocomplete({
   const activeId = cursor >= 0 ? `${listId}-opt-${cursor}` : undefined;
 
   return (
-    <div className="dest-field" ref={wrapRef}>
-      <label className="wui-label" htmlFor={inputId}>
+    <div className={asField ? 'dest-field relative' : 'dest-field'} ref={wrapRef}>
+      <label
+        className={
+          asField
+            ? 'block text-[12px] font-semibold tracking-wide text-subtle uppercase'
+            : 'wui-label'
+        }
+        htmlFor={inputId}
+      >
         {label}
       </label>
 
-      <div className={`wui-control has-icon dest-control${error ? ' has-error' : ''}`}>
-        <Search size={16} className="wui-control-icon" aria-hidden="true" />
+      <div
+        className={
+          asField
+            ? 'mt-1'
+            : `wui-control has-icon dest-control${error ? ' has-error' : ''}`
+        }
+      >
+        {asField ? null : (
+          <Search size={16} className="wui-control-icon" aria-hidden="true" />
+        )}
         <input
           id={inputId}
-          className="wui-input dest-input"
+          className={
+            asField
+              ? 'w-full border-0 bg-transparent p-0 text-[26px] leading-tight font-bold tracking-[-0.01em] text-text placeholder:text-faint focus-visible:outline-none'
+              : 'wui-input dest-input'
+          }
           type="text"
           role="combobox"
           autoComplete="off"
@@ -225,10 +254,23 @@ export default function DestinationAutocomplete({
       ) : null}
 
       {error ? (
-        <p className="wui-error" role="alert">
+        <p
+          className={
+            asField
+              ? 'mt-0.5 text-[12px] font-medium text-estimate-text'
+              : 'wui-error'
+          }
+          role="alert"
+        >
           {error}
         </p>
-      ) : null}
+      ) : (
+        asField && (
+          <p className="mt-0.5 truncate text-[12px] text-subtle">
+            {chosenContext || 'City, region or country'}
+          </p>
+        )
+      )}
     </div>
   );
 }

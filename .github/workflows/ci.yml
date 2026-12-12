@@ -70,6 +70,87 @@ jobs:
         run: npm audit --audit-level=high || true
 
   # ------------------------------------------------------------------ #
+  mongo:
+    name: Store integration (real MongoDB)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+
+    # A real mongod, not a mock. The store's behaviour depends on things
+    # only a real server has: a unique index that actually collides, a TTL
+    # index, and Mixed-field change tracking. None of those can be
+    # asserted against a fake.
+    services:
+      mongo:
+        image: mongo:7
+        ports: ["27017:27017"]
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install
+        working-directory: server
+        run: npm ci
+
+      - name: Wait for MongoDB
+        run: |
+          for i in $(seq 1 30); do
+            if (echo > /dev/tcp/127.0.0.1/27017) 2>/dev/null; then
+              echo "mongo accepting connections after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::MongoDB never accepted a connection"
+          exit 1
+
+      - name: Store + tenancy suite against MongoDB
+        working-directory: server
+        env:
+          NODE_ENV: test
+          # Setting this is what un-skips test/store-mongo.test.js.
+          MONGO_TEST_URI: mongodb://127.0.0.1:27017/wayline_test
+          AUTH_SECRET: ci-only-signing-secret-at-least-32-chars
+          LLM_PROVIDER: mock
+        run: npm test
+
+      - name: Confirm the Mongo tests actually ran
+        working-directory: server
+        env:
+          NODE_ENV: test
+          MONGO_TEST_URI: mongodb://127.0.0.1:27017/wayline_test
+          AUTH_SECRET: ci-only-signing-secret-at-least-32-chars
+          LLM_PROVIDER: mock
+        # A skipped suite is green, which is exactly how a database job
+        # rots into a no-op. This fails the build if they skipped.
+        run: |
+          node --test test/store-mongo.test.js 2>&1 | tee /tmp/mongo.log
+
+          # NOTE the patterns. node:test prefixes its summary with "ℹ",
+          # a THREE-BYTE character, so an anchored "^." does not match it -
+          # a guard written that way silently never fires, which makes this
+          # whole job a no-op that reports success. Match the word instead.
+          if grep -qE "skipped[[:space:]]+[1-9]" /tmp/mongo.log; then
+            echo "::error::the Mongo store tests SKIPPED - MONGO_TEST_URI did not take effect"
+            exit 1
+          fi
+          if ! grep -qE "[^a-z]pass[[:space:]]+[1-9]" /tmp/mongo.log; then
+            echo "::error::no Mongo store tests passed"
+            exit 1
+          fi
+          echo "Mongo store tests ran against a real database.
+
+  # ------------------------------------------------------------------ #
   client:
     name: Client build
     runs-on: ubuntu-latest
@@ -118,6 +199,49 @@ jobs:
           name: client-dist
           path: client/dist
           retention-days: 7
+
+  # ------------------------------------------------------------------ #
+  lighthouse:
+    name: Lighthouse
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Only after the build is known good - a Lighthouse run against a
+    # broken bundle measures nothing and wastes six minutes.
+    needs: client
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install
+        working-directory: client
+        run: npm ci
+
+      - name: Build
+        working-directory: client
+        run: npm run build
+
+      - name: Lighthouse CI
+        working-directory: client
+        # lhci starts `vite preview` itself (see lighthouserc.json), runs
+        # three times and reports the median. It is NOT a merge gate for
+        # performance: that score moves with runner load, and the config
+        # only warns on it.
+        run: npx --yes @lhci/cli@0.14.x autorun
+
+      - name: Upload the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-report
+          path: client/.lighthouseci
+          retention-days: 30
+          if-no-files-found: warn
 
   # ------------------------------------------------------------------ #
   ui:

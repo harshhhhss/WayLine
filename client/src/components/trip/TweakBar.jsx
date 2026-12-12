@@ -83,7 +83,7 @@ export default function TweakBar({
       className="rounded-xl border border-line bg-surface p-4"
       data-testid="tweak-bar"
     >
-      <h3 className="flex items-center gap-2 font-display text-sm font-semibold text-fg">
+      <h3 className="flex items-center gap-2 text-sm font-semibold text-fg">
         <Wand2 className="size-4 text-primary" aria-hidden="true" />
         Change it in words
       </h3>

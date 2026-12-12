@@ -1,0 +1,297 @@
+/* ==================================================================== *
+ * The "Getting there" panel, restyled to the Phase B system.
+ *
+ * WHY A STYLESHEET AND NOT A REWRITE
+ * TransportPanel is 467 lines of working, tested behaviour: provider
+ * fan-out, mode filters, a price cap that correctly keeps unpriced
+ * services, deep-link handoff, and the degraded-source notice. Rewriting
+ * its markup to carry utility classes would put all of that at risk to
+ * change how it looks. So the markup keeps its class names and this file
+ * maps them onto the new system.
+ *
+ * WHY IT IS SCOPED UNDER `.wl-panel`
+ * The class names it uses - `.panel`, `.field`, `.btn-primary`,
+ * `.section-title` - are shared with the stay and review panels. Styling
+ * them globally would redesign three screens when one was asked for. The
+ * component carries one extra class as a scope, and nothing outside it
+ * changes.
+ *
+ * In the `components` layer, so it wins over the legacy sheets without
+ * `!important` - see the layer order in index.css.
+ * ==================================================================== */
+
+@layer components {
+  /* ------------------------------ shell ------------------------------ */
+
+  .wl-panel {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    background: var(--surface);
+    box-shadow: none;
+    padding: 1.25rem;
+  }
+
+  .wl-panel .panel-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .wl-panel .section-title {
+    font-family: var(--font-display);
+    font-size: 1.0625rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: var(--text);
+    margin: 0;
+  }
+
+  .wl-panel .subsection-title {
+    font-family: var(--font-display);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--text);
+    margin: 1.25rem 0 0.5rem;
+  }
+
+  .wl-panel .section-hint,
+  .wl-panel .field-hint {
+    font-size: 0.75rem;
+    color: var(--text-subtle);
+    margin: 0.25rem 0 0;
+  }
+
+  /* ------------------------------ form ------------------------------- */
+
+  /*
+   * The search form is a card inside a card in the old styling. Flattened
+   * to a single inset panel, which is the Phase B convention for a form
+   * that belongs to the section around it.
+   */
+  .wl-panel .transport-form {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface-sunken);
+    box-shadow: none;
+    padding: 1rem;
+  }
+
+  .wl-panel .form-row {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  @media (min-width: 720px) {
+    .wl-panel .form-row {
+      grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+      align-items: end;
+    }
+  }
+
+  .wl-panel .field-label {
+    display: block;
+    margin-bottom: 0.25rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  .wl-panel .wui-input,
+  .wl-panel input[type='text'],
+  .wl-panel input[type='date'],
+  .wl-panel input[type='number'],
+  .wl-panel select {
+    width: 100%;
+    height: 2.5rem;
+    padding: 0 0.625rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.875rem;
+  }
+
+  .wl-panel input:focus-visible,
+  .wl-panel select:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+    border-color: var(--accent);
+  }
+
+  .wl-panel .form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 1rem;
+  }
+
+  /* The one filled button in this panel; everything else is quieter. */
+  .wl-panel .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    height: 2.5rem;
+    padding: 0 1rem;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: var(--accent);
+    color: var(--brand-contrast);
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+  }
+
+  .wl-panel .btn-primary:hover:not(:disabled) {
+    background: var(--accent-strong);
+  }
+
+  .wl-panel .btn-primary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* ------------------------------ chips ------------------------------ */
+
+  .wl-panel .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .wl-panel .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    height: 2rem;
+    padding: 0 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    background: var(--surface);
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease;
+  }
+
+  .wl-panel .chip:hover {
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
+
+  /* Soft fill rather than full saturation, so a row of active chips does
+     not compete with the submit button. */
+  .wl-panel .chip.is-active {
+    border-color: var(--accent);
+    background: var(--accent-soft-bg);
+    color: var(--accent-soft-text);
+  }
+
+  /* ----------------------------- layout ------------------------------ */
+
+  .wl-panel .transport-layout {
+    display: grid;
+    gap: 1.25rem;
+    margin-top: 1.25rem;
+  }
+
+  @media (min-width: 960px) {
+    .wl-panel .transport-layout {
+      grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+      align-items: start;
+    }
+  }
+
+  .wl-panel .filter-column {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface-sunken);
+    padding: 0.875rem;
+  }
+
+  .wl-panel .offer-list,
+  .wl-panel .handoff-list {
+    display: grid;
+    gap: 0.625rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* ----------------------------- notices ----------------------------- */
+
+  .wl-panel .result-meta,
+  .wl-panel .source-row {
+    font-size: 0.75rem;
+    color: var(--text-subtle);
+  }
+
+  /*
+   * The degraded-source notice. Amber because it means "estimated", which
+   * is the same thing amber means everywhere else in the product - the
+   * semantic colours are fixed and this is one of them.
+   */
+  .wl-panel .degraded-note {
+    display: flex;
+    gap: 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--warn-bg);
+    color: var(--warn);
+    padding: 0.5rem 0.75rem;
+    font-size: 0.75rem;
+  }
+
+  .wl-panel .field-error {
+    color: var(--danger);
+    font-size: 0.75rem;
+    margin-top: 0.25rem;
+  }
+
+  .wl-panel .handoff-section {
+    margin-top: 1.25rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border);
+  }
+
+  /* --------------------------- chosen offer -------------------------- */
+
+  .wl-panel .chosen-offer,
+  .chosen-offer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    padding: 0.625rem 0.75rem;
+    font-size: 0.8125rem;
+  }
+
+  .chosen-label {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  .chosen-price {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+}

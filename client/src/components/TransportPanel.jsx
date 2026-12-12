@@ -228,7 +228,19 @@ export default function TransportPanel({
   );
 
   return (
-    <section className="panel">
+    /*
+     * `wl-panel` is a scoping hook, not a style in itself.
+     *
+     * This component's markup uses generic legacy class names - `.panel`,
+     * `.field`, `.btn-primary` - that are shared with the stay and review
+     * panels. Restyling those globally would silently redesign three
+     * screens at once; restyling them under this one class redesigns the
+     * one that was asked for. See styles/panel.css.
+     *
+     * Deliberately the ONLY change to this file: every handler, every
+     * piece of state and every existing test is untouched.
+     */
+    <section className="panel wl-panel" data-testid="transport-panel">
       <header className="panel-head">
         <div>
           <h2 className="section-title">{title}</h2>

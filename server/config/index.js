@@ -107,6 +107,19 @@ export const envSchema = z.object({
   /* ---- Geocoding ---- */
   GEOCODER_PROVIDERS: csv('photon,nominatim'),
 
+  /*
+   * Circuit breaker.
+   *
+   * A provider that is down otherwise costs its full retry budget on every
+   * single request. Measured with Photon unreachable: 25.6s per
+   * autocomplete call, against 1.0s on a healthy chain.
+   *
+   * The breaker may ONLY skip a provider - it never affects how a result
+   * is scored, matched or labelled.
+   */
+  GEOCODER_BREAKER_THRESHOLD: intWithin(1, 100, 2),
+  GEOCODER_BREAKER_COOLDOWN_MS: intWithin(1000, 3600000, 60000),
+
   /* ---- Routing ---- */
   ROUTING_PROVIDER: z
     .enum(['none', 'mapbox', 'osrm'])
@@ -138,6 +151,16 @@ export const envSchema = z.object({
   /* ---- Identity ---- */
   WAYLINE_CONTACT: optionalString,
 
+  /*
+   * The token signing secret.
+   *
+   * No default, deliberately. A hard-coded fallback would be shared by
+   * every deployment that forgot to set it, and readable by anyone with
+   * the repository. Fatal in production; a random per-process secret in
+   * development, which means a restart signs you out.
+   */
+  AUTH_SECRET: optionalString,
+
   /* ---- HTTP surface ---- */
   /**
    * Allowed browser origins. Empty means "reflect any origin", which is the
@@ -148,6 +171,16 @@ export const envSchema = z.object({
   TRUST_PROXY: boolean(false),
   RATE_LIMIT_WINDOW_MS: intWithin(1000, 3600000, 60000),
   RATE_LIMIT_MAX: intWithin(1, 100000, 120),
+
+  /*
+   * Sign-in and sign-up attempts per IP per 15 minutes.
+   *
+   * Separate from the general limit because it defends against a different
+   * thing - credential stuffing rather than load - and because the test
+   * suite legitimately registers dozens of tenants from one address and
+   * needs to raise it without loosening anything else.
+   */
+  AUTH_RATE_LIMIT_MAX: intWithin(1, 100000, 20),
   JSON_BODY_LIMIT: z
     .string()
     .optional()
@@ -309,6 +342,23 @@ export function auditConfig(config, env = process.env) {
       'LLM_PROVIDER=mock returns the same sample places for every request. ' +
         'That is a demo mode, not a production configuration.'
     );
+  }
+
+  if (isProduction && !config.AUTH_SECRET) {
+    fatal.push(
+      'AUTH_SECRET is not set. Without it the server cannot sign session ' +
+        'tokens, and a generated one would change on every restart and ' +
+        'differ between instances. Generate 32 random bytes: ' +
+        'openssl rand -hex 32'
+    );
+  }
+
+  if (config.AUTH_SECRET && config.AUTH_SECRET.length < 32) {
+    const text =
+      'AUTH_SECRET is shorter than 32 characters. It signs every session ' +
+      'token; a guessable one lets anybody mint a token for any account.';
+    if (isProduction) fatal.push(text);
+    else warnings.push(text);
   }
 
   if (isProduction && config.LOG_FORMAT !== 'json') {

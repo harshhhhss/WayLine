@@ -33,8 +33,14 @@
  * -------------------------------------------------------------------- */
 
 :root {
-  --font-display: 'Plus Jakarta Sans Variable', 'Segoe UI', system-ui,
-    -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  /*
+   * Kept as an ALIAS, not a second family.
+   *
+   * The design has one typeface. A few pre-canvas stylesheets still say
+   * var(--font-display), and pointing it at the same stack means they
+   * render correctly instead of silently falling back to Arial.
+   */
+  --font-display: var(--font-text);
   --font-text: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto,
     'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas,
@@ -182,26 +188,26 @@
   /* ------------------------ Semantic surface ----------------------- */
   color-scheme: light;
 
-  --bg: var(--neutral-50);
+  --bg: #f2f4f7;
   --bg-elevated: var(--neutral-0);
-  --surface: var(--neutral-0);
-  --surface-raised: var(--neutral-0);
-  --surface-sunken: var(--neutral-50);
-  --surface-inset: var(--neutral-100);
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-sunken: #f8fafc;
+  --surface-inset: #eef0f3;
 
-  --border: var(--neutral-200);
-  --border-strong: var(--neutral-400);
-  --border-dashed: var(--neutral-300);
+  --border: #dde2e9;
+  --border-strong: #cfd6e0;
+  --border-dashed: #cfd6e0;
 
-  --text: var(--neutral-900);
-  --text-muted: var(--neutral-500);
-  --text-subtle: var(--neutral-400);
+  --text: #1c2530;
+  --text-muted: #4a5568;
+  --text-subtle: #6b7686;
   --on-accent: var(--neutral-0);
 
-  --accent: var(--primary-500);
-  --accent-strong: var(--primary-600);
-  --accent-soft-bg: var(--primary-50);
-  --accent-soft-text: var(--primary-700);
+  --accent: #2f6fd0;
+  --accent-strong: #1f55a8;
+  --accent-soft-bg: #eaf1fc;
+  --accent-soft-text: #1f55a8;
   --accent-on-dark: var(--primary-100);
   --focus-ring: rgba(47, 111, 208, 0.32);
 

@@ -53,7 +53,7 @@ export function VerificationScore({ geocoding, compact = false }) {
       <div className="flex items-baseline gap-1.5">
         <BadgeCheck className={cn('size-4 shrink-0', tone)} aria-hidden="true" />
         <span
-          className={cn('font-display font-bold tabular', tone, compact ? 'text-base' : 'text-lg')}
+          className={cn('font-bold tabular', tone, compact ? 'text-base' : 'text-lg')}
           data-testid="verification-score"
         >
           {verified}
@@ -96,7 +96,7 @@ export default function SummaryBar({ trip, summary, children }) {
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <div className="flex min-w-0 items-center gap-4 sm:gap-6">
             <div className="min-w-0">
-              <h1 className="truncate font-display text-lg font-bold text-fg sm:text-xl">
+              <h1 className="truncate text-lg font-bold text-fg sm:text-xl">
                 {trip?.destination || 'Your trip'}
               </h1>
               <p className="truncate text-[12px] text-muted">

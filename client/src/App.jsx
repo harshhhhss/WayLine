@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
 import { planTrip, planTripStream, rescheduleTrip } from './api.js';
 import { dayColor, formatDate, formatMinutes } from './dayColors.js';
@@ -7,16 +7,50 @@ import TripForm from './components/TripForm.jsx';
 import Timeline from './components/Timeline.jsx';
 import DayStats from './components/DayStats.jsx';
 import Stepper, { STEPS } from './components/Stepper.jsx';
-import TransportPanel, { ChosenOffer } from './components/TransportPanel.jsx';
-import StayPanel from './components/StayPanel.jsx';
-import CostSummary from './components/CostSummary.jsx';
-import BookingsChecklist from './components/BookingsChecklist.jsx';
-import TravelDayCard from './components/TravelDayCard.jsx';
 import AppShell from './components/AppShell.jsx';
 import Landing from './components/landing/Landing.jsx';
 import PlanProgress from './components/PlanProgress.jsx';
-import TripPage from './components/trip/TripPage.jsx';
 import RecentTrips, { useRecentTrips } from './components/RecentTrips.jsx';
+
+/* ------------------------------------------------------------------ *
+ * Code splitting
+ *
+ * Everything below is reachable ONLY once a trip exists. Keeping it in
+ * the main bundle meant a first-time visitor downloaded Leaflet, dnd-kit
+ * and two Radix overlays before they had typed a destination - roughly a
+ * quarter of the bundle, to render a landing page that uses none of it.
+ *
+ * React.lazy splits each into its own chunk, fetched when the trip view first
+ * renders. The Suspense fallback below is deliberately plain: by the time
+ * it shows, the user has already clicked into a trip and the chunk is
+ * usually in flight for well under a second.
+ * ------------------------------------------------------------------ */
+const TripPage = lazy(() => import('./components/trip/TripPage.jsx'));
+const TransportPanel = lazy(() => import('./components/TransportPanel.jsx'));
+/*
+ * ChosenOffer lives in the same module, so importing it statically pinned
+ * the whole of TransportPanel into the main bundle - Rollup warns about
+ * exactly this and silently declines to split. Loading the named export
+ * lazily too lets the chunk actually separate.
+ */
+const ChosenOffer = lazy(() =>
+  import('./components/TransportPanel.jsx').then((m) => ({
+    default: m.ChosenOffer,
+  }))
+);
+const StayPanel = lazy(() => import('./components/StayPanel.jsx'));
+const CostSummary = lazy(() => import('./components/CostSummary.jsx'));
+const BookingsChecklist = lazy(() => import('./components/BookingsChecklist.jsx'));
+const TravelDayCard = lazy(() => import('./components/TravelDayCard.jsx'));
+
+/** Shown while a split chunk loads. */
+function ChunkFallback({ label = 'Loading' }) {
+  return (
+    <p className="px-4 py-6 text-sm text-muted" role="status" aria-live="polite">
+      {label}…
+    </p>
+  );
+}
 import { Toast } from './components/Feedback.jsx';
 import { recomputeCost } from './cost.js';
 
@@ -460,18 +494,20 @@ export default function App() {
           * stops doing its job.
           * ----------------------------------------------------------------- */}
         {trip && currentDay && step !== 'plan' ? (
-          <TripPage
-            trip={trip}
-            days={days}
-            unscheduled={trip.itinerary.unscheduled ?? []}
-            summary={trip.summary}
-            busy={editing}
-            onRemoveStop={handleRemoveStop}
-            onMoveStop={handleMoveStop}
-            onAddToDay={handleAddToDay}
-            onRegenerate={handleRegenerate}
-            onApplyItinerary={applyItinerary}
-          />
+          <Suspense fallback={<ChunkFallback label="Loading your trip" />}>
+            <TripPage
+              trip={trip}
+              days={days}
+              unscheduled={trip.itinerary.unscheduled ?? []}
+              summary={trip.summary}
+              busy={editing}
+              onRemoveStop={handleRemoveStop}
+              onMoveStop={handleMoveStop}
+              onAddToDay={handleAddToDay}
+              onRegenerate={handleRegenerate}
+              onApplyItinerary={applyItinerary}
+            />
+          </Suspense>
         ) : null}
 
         {trip?.meta?.cityErrors?.length ? (
@@ -496,21 +532,23 @@ export default function App() {
         >
           {step === 'transport' && trip ? (
             <>
-              <TransportPanel
-                title={`Getting to ${firstCity?.name ?? trip.destination}`}
-                subtitle="Compare trains and buses, then book on the provider's own site."
-                defaultFrom={legFocus?.from ?? trip.origin ?? ''}
-                defaultTo={legFocus?.to ?? firstCity?.name ?? ''}
-                defaultDate={legFocus?.date ?? trip.startDate ?? ''}
-                passengers={trip.travellers}
-                toPoint={firstCity?.anchor ?? null}
-                onSelectOffer={(offer) =>
-                  choose(legFocus ? `leg-${legFocus.fromIndex}` : 'inbound', offer)
-                }
-                selectedOfferId={
-                  chosen[legFocus ? `leg-${legFocus.fromIndex}` : 'inbound']?.id
-                }
-              />
+              <Suspense fallback={<ChunkFallback label="Loading transport search" />}>
+                <TransportPanel
+                  title={`Getting to ${firstCity?.name ?? trip.destination}`}
+                  subtitle="Compare trains and buses, then book on the provider's own site."
+                  defaultFrom={legFocus?.from ?? trip.origin ?? ''}
+                  defaultTo={legFocus?.to ?? firstCity?.name ?? ''}
+                  defaultDate={legFocus?.date ?? trip.startDate ?? ''}
+                  passengers={trip.travellers}
+                  toPoint={firstCity?.anchor ?? null}
+                  onSelectOffer={(offer) =>
+                    choose(legFocus ? `leg-${legFocus.fromIndex}` : 'inbound', offer)
+                  }
+                  selectedOfferId={
+                    chosen[legFocus ? `leg-${legFocus.fromIndex}` : 'inbound']?.id
+                  }
+                />
+              </Suspense>
 
               {travelLegs.length ? (
                 <section className="panel">
@@ -521,15 +559,19 @@ export default function App() {
                   </p>
                   {travelLegs.map((leg) => (
                     <div key={`${leg.fromIndex}-${leg.toIndex}`}>
-                      <TravelDayCard
-                        leg={leg}
-                        travellers={trip.travellers}
-                        onSearch={setLegFocus}
-                      />
-                      <ChosenOffer
-                        offer={chosen[`leg-${leg.fromIndex}`]}
-                        label={`Chosen for ${leg.from} → ${leg.to}`}
-                      />
+                      <Suspense fallback={<ChunkFallback label="Loading" />}>
+                        <TravelDayCard
+                          leg={leg}
+                          travellers={trip.travellers}
+                          onSearch={setLegFocus}
+                        />
+                      </Suspense>
+                      <Suspense fallback={<ChunkFallback label="Loading" />}>
+                        <ChosenOffer
+                          offer={chosen[`leg-${leg.fromIndex}`]}
+                          label={`Chosen for ${leg.from} → ${leg.to}`}
+                        />
+                      </Suspense>
                     </div>
                   ))}
                 </section>
@@ -546,11 +588,13 @@ export default function App() {
           hidden={step !== 'stay'}
         >
           {step === 'stay' && trip ? (
-            <StayPanel
-              trip={trip}
-              onSelectStay={(hotel) => choose('stay-0', hotel)}
-              selectedStay={chosen['stay-0']}
-            />
+            <Suspense fallback={<ChunkFallback label="Loading stay search" />}>
+              <StayPanel
+                trip={trip}
+                onSelectStay={(hotel) => choose('stay-0', hotel)}
+                selectedStay={chosen['stay-0']}
+              />
+            </Suspense>
           ) : null}
         </div>
 
@@ -563,22 +607,28 @@ export default function App() {
         >
           {step === 'review' && trip ? (
             <>
-              <CostSummary
-                cost={cost}
-                budgetPerPerson={budgetPerPerson}
-                onSetBudget={setBudgetPerPerson}
-              />
+              <Suspense fallback={<ChunkFallback label="Loading costs" />}>
+                <CostSummary
+                  cost={cost}
+                  budgetPerPerson={budgetPerPerson}
+                  onSetBudget={setBudgetPerPerson}
+                />
+              </Suspense>
 
               {chosenTransport.length ? (
                 <section className="card">
                   <h3 className="section-title">Your picks</h3>
                   {chosenTransport.map(([key, offer]) => (
-                    <ChosenOffer key={key} offer={offer} label={key} />
+                    <Suspense fallback={<ChunkFallback label="Loading" />}>
+                      <ChosenOffer key={key} offer={offer} label={key} />
+                    </Suspense>
                   ))}
                 </section>
               ) : null}
 
-              <BookingsChecklist trip={trip} chosen={chosen} />
+              <Suspense fallback={<ChunkFallback label="Loading bookings" />}>
+                <BookingsChecklist trip={trip} chosen={chosen} />
+              </Suspense>
             </>
           ) : null}
         </div>

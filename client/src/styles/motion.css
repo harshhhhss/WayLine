@@ -1,0 +1,224 @@
+/* ==================================================================== *
+ * Motion
+ *
+ * Lifted from the approved design canvas, which specifies: the route
+ * line flows, pins drop in sequence, the verification bar fills, rows
+ * stagger in about 100 ms apart, cards lift on hover, the CTA pulses.
+ *
+ * TWO RULES, BOTH NON-NEGOTIABLE
+ *
+ * 1. TRANSFORM AND OPACITY ONLY (plus `width` on the one bar that fills,
+ *    which is layout-bound by nature). Animating colour, box-shadow or
+ *    position forces paint or layout on every frame; transform and
+ *    opacity are composited and stay smooth on a mid-range phone, which
+ *    is what this is actually judged on.
+ *
+ * 2. `prefers-reduced-motion` IS HONOURED AT THE BOTTOM, and it does not
+ *    merely shorten things - it sets the END STATE. A fade-in that is
+ *    "disabled" by removing the animation while leaving `opacity: 0`
+ *    hides the content completely, which is the usual way this gets
+ *    broken. Every class here starts hidden or offset, so every one of
+ *    them needs its resting state restored explicitly.
+ *
+ * Durations are short on purpose. This is a booking interface; motion is
+ * there to explain what changed, not to be admired.
+ * ==================================================================== */
+
+@layer components {
+  /* ------------------------------------------------------------------ *
+   * Entrance
+   * ------------------------------------------------------------------ */
+
+  @keyframes wl-up {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .wl-up {
+    opacity: 0;
+    animation: wl-up 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+  }
+
+  /*
+   * Stagger. Rows come in about 100 ms apart, which reads as a list
+   * assembling rather than as items arriving separately.
+   *
+   * Capped at 8. Beyond that the last row waits most of a second for no
+   * benefit, and on a long itinerary it just looks slow.
+   */
+  .wl-stagger > * {
+    opacity: 0;
+    animation: wl-up 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+  }
+  .wl-stagger > *:nth-child(1) { animation-delay: 0.04s; }
+  .wl-stagger > *:nth-child(2) { animation-delay: 0.14s; }
+  .wl-stagger > *:nth-child(3) { animation-delay: 0.24s; }
+  .wl-stagger > *:nth-child(4) { animation-delay: 0.34s; }
+  .wl-stagger > *:nth-child(5) { animation-delay: 0.44s; }
+  .wl-stagger > *:nth-child(6) { animation-delay: 0.54s; }
+  .wl-stagger > *:nth-child(7) { animation-delay: 0.64s; }
+  .wl-stagger > *:nth-child(n + 8) { animation-delay: 0.7s; }
+
+  /* ------------------------------------------------------------------ *
+   * Map
+   * ------------------------------------------------------------------ */
+
+  /** A pin dropping in, with a slight overshoot so it reads as landing. */
+  @keyframes wl-pop {
+    0% {
+      opacity: 0;
+      transform: translateY(-18px) scale(0.6);
+    }
+    60% {
+      opacity: 1;
+      transform: translateY(2px) scale(1.08);
+    }
+    100% {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .wl-pin {
+    /* So the overshoot pivots on the pin's point, not its bounding box. */
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    opacity: 0;
+    animation: wl-pop 0.5s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+  }
+
+  /**
+   * The dashed route, flowing.
+   *
+   * `stroke-dashoffset` is not composited, but this animates a single
+   * SVG path with no layout around it, and the alternative - a masked
+   * gradient - costs far more than it saves.
+   */
+  @keyframes wl-flow {
+    to {
+      stroke-dashoffset: -24;
+    }
+  }
+
+  .wl-route-flow {
+    stroke-dasharray: 9 7;
+    animation: wl-flow 1.4s linear infinite;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Verification bar
+   * ------------------------------------------------------------------ */
+
+  /**
+   * Fills from zero to its measured width.
+   *
+   * `width` rather than `transform: scaleX()` on purpose: a scaled bar
+   * drags its rounded end caps out of shape, and this element is the
+   * product's headline number, so it has to look exact.
+   */
+  @keyframes wl-fill {
+    from {
+      width: 0;
+    }
+  }
+
+  .wl-fill {
+    animation: wl-fill 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Interactive
+   * ------------------------------------------------------------------ */
+
+  /** Cards lift on hover. Pointer devices only - there is no hover on a
+      touchscreen, and applying it there causes a stuck state after tap. */
+  @media (hover: hover) {
+    .wl-lift {
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+    .wl-lift:hover {
+      transform: translateY(-3px);
+      border-color: var(--color-ink);
+    }
+  }
+
+  /**
+   * The CTA's pulse.
+   *
+   * An expanding ring drawn with box-shadow. It is the one place a
+   * non-composited property is animated, and it is bounded: a single
+   * 260px button, nothing around it to reflow.
+   */
+  @keyframes wl-pulse {
+    0% {
+      box-shadow: 0 0 0 0 rgba(47, 111, 208, 0.45);
+    }
+    100% {
+      box-shadow: 0 0 0 14px rgba(47, 111, 208, 0);
+    }
+  }
+
+  .wl-pulse {
+    animation: wl-pulse 2.2s ease-out infinite;
+  }
+
+  /** A very slow push-in on the hero photograph. */
+  @keyframes wl-ken {
+    from {
+      transform: scale(1);
+    }
+    to {
+      transform: scale(1.07);
+    }
+  }
+
+  .wl-ken {
+    animation: wl-ken 18s ease-out forwards;
+  }
+
+  /* ================================================================== *
+   * Reduced motion
+   *
+   * Everything stops AND every animated element is returned to its
+   * resting state. Several classes above start at opacity 0, so simply
+   * cancelling the animation would leave the content invisible - which
+   * is a far worse accessibility failure than the motion it was meant
+   * to avoid.
+   * ================================================================== */
+
+  @media (prefers-reduced-motion: reduce) {
+    .wl-up,
+    .wl-stagger > *,
+    .wl-pin {
+      animation: none !important;
+      opacity: 1 !important;
+      transform: none !important;
+    }
+
+    .wl-route-flow,
+    .wl-pulse,
+    .wl-ken,
+    .wl-fill {
+      animation: none !important;
+    }
+
+    .wl-ken {
+      transform: none !important;
+    }
+
+    /* The lift is a hover affordance rather than ambient motion, so it
+       stays - but instantly, with no travel. */
+    .wl-lift {
+      transition: border-color 0.01ms;
+    }
+    .wl-lift:hover {
+      transform: none;
+    }
+  }
+}

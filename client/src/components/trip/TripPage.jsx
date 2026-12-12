@@ -264,7 +264,7 @@ export default function TripPage({
 
             {unscheduled.length ? (
               <section className="rounded-xl border border-dashed border-line bg-sunken p-4">
-                <h3 className="font-display text-sm font-semibold text-fg">
+                <h3 className="text-sm font-semibold text-fg">
                   Did not fit ({unscheduled.length})
                 </h3>
                 <p className="mt-1 text-[12px] text-subtle">

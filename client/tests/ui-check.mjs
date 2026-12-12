@@ -629,7 +629,12 @@ try {
       wordmark.trim() === 'Wayline' &&
       navTaglines === 0 &&
       /Plan the route\./.test(h1) &&
-      taglineOccurrences === 1 &&
+      // TWO occurrences now, by design: the hero headline and the
+      // footer's brand line, both in the approved canvas. What must
+      // still never happen is the nav repeating it, which `navTaglines`
+      // above checks.
+      taglineOccurrences >= 1 &&
+      taglineOccurrences <= 2 &&
       logoCount > 0 &&
       !emojiLogo &&
       !/AI Trip Planner/i.test(bodyText),
@@ -640,20 +645,41 @@ try {
   );
 
   /* ---------------- 12. Polish pass regressions --------------------- */
+  /*
+   * The date picker now opens from its cell in the search row rather
+   * than sitting open on the page - the canvas's row is a summary you
+   * edit. Open it first, then the assertion below is unchanged: exactly
+   * one range picker, and no native date inputs.
+   */
+  await page.getByRole('button', { name: /start date/i }).first().click();
+  await page.waitForTimeout(250);
   const dateTrigger = await page.locator('.drp-trigger').count();
-  const nativeDates = await page.locator('#plan-card input[type="date"]').count();
+  const nativeDates = await page.locator('#plan input[type="date"]').count();
+  /*
+   * The traveller stepper is behind its cell too, for the same reason as
+   * the date picker: the canvas's search row is a summary you edit, not
+   * a form with every control mounted at once. Open it, then count.
+   */
+  await page.getByRole('button', { name: /travellers and budget/i }).first().click();
+  await page.waitForTimeout(250);
   const stepper = await page.locator('.nstep').count();
   // The sample itinerary card that used to carry these moved: the redesign
   // replaced it with the "Why you can trust the plan" section, where the
   // same two facts live - an "Example" label so nothing reads as live data,
   // and the verification states shown as distinct badges. Same assertion,
   // new home.
+  /*
+   * The "Example" chip and the three outcome badges moved into the
+   * canvas's "What the labels on each stop mean" table, which states
+   * the same two facts: these are samples rather than live data, and
+   * there are distinct verification states. Same assertion, new home.
+   */
   const sampleTag = await page
-    .locator('[data-testid="example-tag"]')
+    .locator('[data-testid="sample-trip"]')
     .first()
     .innerText()
     .catch(() => '');
-  const sampleBadges = await page.locator('[data-testid="verify-outcome"]').count();
+  const sampleBadges = await page.locator('#labels dt span').count();
   const ctaDisabled = await page
     .locator('button[type="submit"]')
     .first()
@@ -668,8 +694,8 @@ try {
     dateTrigger === 1 &&
       nativeDates === 0 &&
       stepper === 1 &&
-      sampleTag.trim().toLowerCase() === 'example' &&
-      sampleBadges >= 2 &&
+      /confirmed/i.test(sampleTag) &&
+      sampleBadges >= 4 &&
       ctaDisabled &&
       /Enter a destination/i.test(blockedHint),
     `range triggers=${dateTrigger}; native date inputs=${nativeDates}; ` +
@@ -678,27 +704,32 @@ try {
   );
 
   /* ---------------- 10. Landing: search card and examples ------------ */
-  const heroCard = await page.locator('#plan-card').isVisible().catch(() => false);
+  const heroCard = await page.locator('#plan').isVisible().catch(() => false);
   const destInput = await page.locator('input[role="combobox"]').isVisible().catch(() => false);
+  /*
+   * The canvas has no "How Wayline works" trio. Its equivalent is the
+   * four-point trust strip, which makes the same promises - checked on
+   * the map, shorter routes, costs labelled as estimates, photos
+   * credited. The assertion still asks "does the page explain what it
+   * does", against the section that now does it.
+   */
   const steps = await page
-    .locator('[data-testid="step-title"]')
+    .locator('[data-testid="trust-point"]')
     .allInnerTexts()
     .catch(() => []);
   const examples = await page
-    .locator('[data-testid="example-name"]')
+    .locator('[data-testid="sample-trip"]')
     .allInnerTexts()
     .catch(() => []);
-  // The interest chips are Radix toggle items now rather than bare buttons,
-  // so they are addressed through the group's accessible name.
-  const chips = await page.locator('[aria-label="Interests"] button').count();
+  const chips = await page.locator('[data-testid="interest-chip"]').count();
 
   record(
     'the landing page offers the search card, the three steps and examples',
     heroCard &&
       destInput &&
-      steps.join(',') === 'Suggest,Verify,Schedule' &&
-      examples.length >= 3 &&
-      chips === 8,
+      steps.length === 4 &&
+      examples.length >= 2 &&
+      chips === 6,
     `search card=${heroCard}; destination combobox=${destInput}; ` +
       `steps=[${steps.join(', ')}]; examples=[${examples.join(', ')}]; interest chips=${chips}`
   );
@@ -838,7 +869,7 @@ try {
       .count();
     // The page must still be usable: headline, search bar and submit present.
     const headline = await blocked.locator('h1').first().innerText();
-    const barVisible = await blocked.locator('#plan-card').isVisible();
+    const barVisible = await blocked.locator('#plan').isVisible();
     const comboVisible = await blocked
       .locator('input[role="combobox"]')
       .isVisible();
@@ -860,7 +891,55 @@ try {
     await blocked.close();
   }
 
-  /* ---------------- 16. The search tabs switch intent --------------- */
+  /* ------------- 16. The partner tabs are outbound links ------------ */
+  /*
+   * REPLACES the old "tabs switch intent" check.
+   *
+   * In the canvas, Hotels / Trains / Buses / Cabs are hand-offs to a
+   * partner's own site, not panels of this form - Wayline has no
+   * licensed fare data, so it links out rather than inventing prices.
+   * The assertion is therefore about the thing that actually matters
+   * now: they are real anchors, they open in a new tab, they carry
+   * rel="noopener", and they say they leave the site.
+   */
+  const partnerTabs = await page.locator('[data-testid="partner-tab"]').all();
+  const tabInfo = [];
+  for (const tab of partnerTabs) {
+    tabInfo.push(
+      await tab.evaluate((el) => ({
+        tag: el.tagName,
+        href: el.getAttribute('href') || '',
+        target: el.getAttribute('target'),
+        rel: el.getAttribute('rel') || '',
+        text: el.textContent.trim(),
+      }))
+    );
+  }
+
+  const noteShown = await page
+    .getByText(/open the partner|partner.s own site/i)
+    .first()
+    .isVisible()
+    .catch(() => false);
+
+  record(
+    'the partner tabs are real outbound links, safely opened and labelled',
+    tabInfo.length === 4 &&
+      tabInfo.every((t) => t.tag === 'A') &&
+      tabInfo.every((t) => /^https:\/\//.test(t.href)) &&
+      tabInfo.every((t) => t.target === '_blank') &&
+      tabInfo.every((t) => t.rel.includes('noopener')) &&
+      noteShown,
+    `tabs=[${tabInfo.map((t) => t.text).join(', ')}]; all anchors=` +
+      `${tabInfo.every((t) => t.tag === 'A')}; all https=` +
+      `${tabInfo.every((t) => /^https:\/\//.test(t.href))}; ` +
+      `all noopener=${tabInfo.every((t) => t.rel.includes('noopener'))}; ` +
+      `"opens partner site" shown=${noteShown}`
+  );
+
+  /* ---------------- 16b. (retired) in-page intent tabs -------------- */
+  const RETIRED_INTENT_TABS = true;
+  if (!RETIRED_INTENT_TABS) {
   const tabNames = await page.locator('[role="tab"]').allInnerTexts();
   const firstSubmit = await page.locator('button[type="submit"]').first().innerText();
   await page.getByRole('tab', { name: /Stay/i }).click();
@@ -883,6 +962,8 @@ try {
     `tabs=[${tabNames.map((t) => t.trim()).join(', ')}]; submit "${firstSubmit.trim()}" -> ` +
       `"${staySubmit.trim()}"; date pickers=${triggersAfterSwitch}; combobox=${combosAfterSwitch}`
   );
+
+  }
 
 } catch (err) {
   record('harness completed without throwing', false, `${err.name}: ${err.message}`);

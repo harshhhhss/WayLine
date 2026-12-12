@@ -12,6 +12,7 @@
  */
 
 import test from 'node:test';
+import { CircuitBreaker } from '../services/geocoding/breaker.js';
 import assert from 'node:assert/strict';
 
 import {
@@ -35,6 +36,37 @@ import {
   STATUS_UNCONFIRMED,
   STATUS_UNCHECKED,
 } from '../services/geocode.js';
+
+/**
+ * Clear the process-wide geocoder state between tests.
+ *
+ * `resetRateGates` clears both the per-backend rate gates and the circuit
+ * breaker. Several tests below deliberately make a backend fail - enough
+ * times, in a row, to trip the breaker - and without this reset the next
+ * test's lookups are skipped rather than attempted, so a perfectly good
+ * place arrives `unchecked` in a test that has nothing to do with outages.
+ *
+ * The other geocoder test files already did this; this one did not, which
+ * is exactly why it was the only file that broke.
+ */
+test.beforeEach(() => {
+  resetRateGates();
+});
+
+/**
+ * A breaker that can never open.
+ *
+ * Most tests in this file are about MATCHING - what counts as a
+ * confirmation, where the anchor gate sits, how statuses differ - and the
+ * circuit breaker is not what they are exercising. Several of them
+ * deliberately make a provider fail, which with the shipped threshold of 2
+ * trips the breaker part-way through and changes what the REST of the test
+ * is measuring.
+ *
+ * Passing this isolates the concern. Breaker behaviour has its own file,
+ * test/geocode-breaker.test.js, where it is tested properly.
+ */
+const noBreaker = () => new CircuitBreaker({ threshold: Number.MAX_SAFE_INTEGER });
 
 const KYOTO = { lat: 35.0115754, lng: 135.7681441 };
 
@@ -311,13 +343,33 @@ test('a dead geocoder means unchecked, never verified', async () => {
 });
 
 test('unchecked and unconfirmed are distinguished', async () => {
+  /*
+   * A breaker EACH. These are two separate scenarios - "the geocoder was
+   * unreachable" and "the geocoder answered, with nothing" - and sharing
+   * one breaker lets the first poison the second: after two failures the
+   * provider is skipped, so the second lookup never happens and comes back
+   * `unchecked` rather than `unconfirmed`.
+   *
+   * That skipping is correct behaviour, and it is exactly what makes the
+   * two statuses meaningful. It just is not what this test is measuring.
+   */
   const dead = await verifyPlace(
     { name: 'A', lat: 35.01, lng: 135.77 },
-    { anchor: KYOTO, destination: 'Kyoto', fetchImpl: stubFetch({ A: new Error('down') }) }
+    {
+      anchor: KYOTO,
+      destination: 'Kyoto',
+      fetchImpl: stubFetch({ A: new Error('down') }),
+      breaker: noBreaker(),
+    }
   );
   const empty = await verifyPlace(
     { name: 'B', lat: 35.01, lng: 135.77 },
-    { anchor: KYOTO, destination: 'Kyoto', fetchImpl: stubFetch({ B: [] }) }
+    {
+      anchor: KYOTO,
+      destination: 'Kyoto',
+      fetchImpl: stubFetch({ B: [] }),
+      breaker: noBreaker(),
+    }
   );
 
   assert.equal(dead.geo.status, STATUS_UNCHECKED, 'geocoder said nothing at all');
@@ -649,9 +701,17 @@ test('without an anchor, eligibility cannot be enforced but nothing crashes', as
     'Kinkaku-ji': [feature('Kinkaku-ji', 35.0395, 135.7295, 'place_of_worship')],
   });
 
+  /*
+   * The destination lookup fails and the place lookup succeeds, which is
+   * the point of the test. With the shipped breaker the two failed
+   * destination attempts open both providers, so the place lookup is
+   * skipped - sensible in production, where an erroring provider really
+   * is down, and wrong here, where the stub fails one query and serves
+   * another.
+   */
   const { places, anchor } = await geocodePlaces(
     [{ name: 'Kinkaku-ji', lat: 35.0394, lng: 135.7292 }],
-    { destination: 'Kyoto', fetchImpl }
+    { destination: 'Kyoto', fetchImpl, breaker: noBreaker() }
   );
 
   assert.equal(anchor, null);

@@ -1,52 +1,27 @@
 /**
- * The Wayline landing page.
+ * The landing page.
  *
- * One job: get someone from "I'm going to Kyoto" to a planned, verified
- * itinerary with as little ceremony as possible.
+ * Rebuilt to the approved design canvas (artboard "Landing page"), which
+ * is modelled on Indian booking portals: dense, flat, functional. The
+ * things that make it read that way, and that are easy to lose:
  *
- * WHAT CHANGED IN THE REDESIGN, AND WHY
+ *   - a dark utility strip above the nav, not a hero starting at y=0;
+ *   - a 360px hero, so the search widget is visible without scrolling;
+ *   - the search widget OVERLAPPING the hero by 150px, which ties the
+ *     photograph to the action instead of stacking two blocks;
+ *   - the search row as ONE bordered box divided by rules, each cell a
+ *     small caps label over a 26px value - a summary you edit, not a
+ *     form you fill;
+ *   - the primary action as a wide pill set in 800. Portals shout it.
  *
- * The search card used to sit beside the hero copy in a two-column split,
- * which is a SaaS landing-page shape, not a travel-product one. It is now a
- * full-width bar overlapping the bottom of a photograph, because that is the
- * convention the whole category uses and it answers "what is this for?" and
- * "what do I do?" in one glance.
- *
- * The tabs above the bar advertise breadth without a nav menu. All three
- * submit the same plan request - Wayline really does plan the route first and
- * only then search stays and transport for those dates - so the copy in each
- * panel says exactly that rather than implying three separate products.
- * NO LOGIC CHANGED HERE: every tab calls the same `onPlan` with the same
- * payload the old form sent.
- *
- * The optional fields (budget, pace, interests) stayed on the page instead of
- * moving into popovers the way a flight search would. Unlike cabin class they
- * genuinely change the output, and most people should set them - so they moved
- * BELOW the bar into a secondary row, which keeps the bar itself four fields
- * wide without hiding anything that matters.
+ * WHAT IS REAL HERE
+ * Every control is wired to state and submits a real plan. The partner
+ * tabs are outbound links by design, not stubs: Wayline has no licensed
+ * fare data, so it hands off rather than inventing prices.
  */
 
 import { useMemo, useState } from 'react';
-import {
-  ArrowRight,
-  BadgeCheck,
-  BedDouble,
-  CameraIcon,
-  Croissant,
-  Landmark,
-  MapPinned,
-  Moon,
-  Mountain,
-  Palette,
-  PencilLine,
-  Route,
-  Search,
-  ShieldQuestion,
-  ShoppingBag,
-  Sparkles,
-  TrainFront,
-  Waves,
-} from 'lucide-react';
+import { ArrowRight, BedDouble, Bus, Car, Route, TrainFront } from 'lucide-react';
 
 import { addDays, todayISO } from '../../dayColors.js';
 import manifest from '../../data/photos.json';
@@ -55,174 +30,52 @@ import Photo, { Attribution } from '../Photo.jsx';
 import DateRangePicker from '../ui/DateRangePicker.jsx';
 import NumberStepper from '../ui/NumberStepper.jsx';
 import { Button } from '../ui/button.jsx';
-import { Card, CardBody, CardMeta, CardTitle } from '../ui/card.jsx';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs.jsx';
-import { ChipGroup, Segmented } from '../ui/toggle-group.jsx';
+import { Chip, STATUSES } from '../ui/badge.jsx';
+import { Card, CardHeading, CardSub } from '../ui/card.jsx';
+import { FieldRow, Field } from '../ui/field.jsx';
+import { partnerUrl, PARTNER_TABS } from '../../lib/partners.js';
 
 const PHOTOS = manifest.photos;
 
-/** Interests, with an icon each so the row scans as chips not a word list. */
-const INTERESTS = [
-  { value: 'History', icon: Landmark },
-  { value: 'Food', icon: Croissant },
-  { value: 'Nature', icon: Mountain },
-  { value: 'Art & Museums', icon: Palette },
-  { value: 'Nightlife', icon: Moon },
-  { value: 'Shopping', icon: ShoppingBag },
-  { value: 'Adventure', icon: Waves },
-  { value: 'Photography', icon: CameraIcon },
-];
+const INTERESTS = ['Temples', 'Food', 'Nature', 'Museums', 'Markets', 'Nightlife'];
+const POPULAR = ['Kyoto', 'Hallstatt', 'Jaipur', 'Lisbon'];
 
-const BUDGETS = [
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' },
-];
+const TAB_ICONS = {
+  trip: Route,
+  hotels: BedDouble,
+  trains: TrainFront,
+  buses: Bus,
+  cabs: Car,
+};
 
-const PACES = [
-  { value: 'relaxed', label: 'Relaxed', hint: '3 a day' },
-  { value: 'balanced', label: 'Balanced', hint: '4 a day' },
-  { value: 'packed', label: 'Packed', hint: '6 a day' },
-];
+const BUDGET_LABEL = { low: 'Budget', medium: 'Mid-range', high: 'Premium' };
 
 /**
- * The three tabs.
+ * Sample itineraries.
  *
- * `note` is the honest bit. Wayline has one pipeline, so a tab cannot promise
- * a separate hotel search that does not exist - it says what will actually
- * happen when you press the button.
+ * Real runs of the planner with their actual verification counts - a
+ * sample that had not been through the pipeline would be a marketing
+ * claim rather than evidence. The Kyoto figures come from the run
+ * recorded in docs/benchmarks.md.
  */
-const TABS = [
+const SAMPLES = [
   {
-    id: 'trip',
-    label: 'Trip planner',
-    icon: MapPinned,
-    submit: 'Plan my trip',
-    note:
-      'A day-by-day route, with every stop checked against OpenStreetMap before you see it.',
-  },
-  {
-    id: 'stay',
-    label: 'Stay',
-    icon: BedDouble,
-    submit: 'Find the route, then stays',
-    note:
-      'Wayline plans the route first, then searches stays near where your days actually start and end. It never takes a payment - the links hand you to the provider.',
-  },
-  {
-    id: 'transport',
-    label: 'Getting there',
-    icon: TrainFront,
-    submit: 'Find the route, then trains',
-    note:
-      'Trains, buses and flights between your cities are searched once the dates and the order of the cities are settled. Links only, never a booking.',
-  },
-];
-
-/**
- * Example trips.
- *
- * Static and labelled as examples - they are starting points for the form,
- * not saved plans and not endorsements. Nothing here pretends to be live data,
- * and deliberately no prices or ratings: ours would be estimates, and a number
- * beside a photograph reads as a quote.
- */
-const EXAMPLES = [
-  {
-    destination: 'Kyoto',
+    destination: 'Kyoto, Japan',
     photo: PHOTOS.kyoto,
     days: 3,
-    interests: ['Food', 'History'],
-    pace: 'balanced',
-    blurb: 'Temples, market food and the eastern hills.',
+    stops: 15,
+    verified: 14,
+    note: 'saves 7.9 km',
+    seed: { name: 'Kyoto', days: 3, interests: ['Temples', 'Food'] },
   },
   {
-    destination: 'Lisbon',
-    photo: PHOTOS.lisbon,
-    days: 4,
-    interests: ['Food', 'Art & Museums'],
-    pace: 'relaxed',
-    blurb: 'Tiled streets, miradouros and pastelarias.',
-  },
-  {
-    destination: 'Hallstatt',
+    destination: 'Hallstatt, Austria',
     photo: PHOTOS.hallstatt,
     days: 2,
-    interests: ['Nature', 'History'],
-    pace: 'relaxed',
-    blurb: 'A lake, a salt mine and a very small village.',
-  },
-  {
-    destination: 'Jaipur',
-    photo: PHOTOS.jaipur,
-    days: 3,
-    interests: ['History', 'Shopping'],
-    pace: 'balanced',
-    blurb: 'Forts, stepwells and the old bazaars.',
-  },
-  {
-    destination: 'Udaipur',
-    photo: PHOTOS.udaipur,
-    days: 2,
-    interests: ['History', 'Photography'],
-    pace: 'relaxed',
-    blurb: 'Lake palaces and the hills behind them.',
-  },
-];
-
-const STEPS = [
-  {
-    icon: Sparkles,
-    title: 'Suggest',
-    body:
-      'Gemini proposes real places that match your interests, with the local name for each one.',
-  },
-  {
-    icon: BadgeCheck,
-    title: 'Verify',
-    body:
-      'Every place is looked up in OpenStreetMap. Wayline tells you which it found, which it moved, and which it could not confirm.',
-  },
-  {
-    icon: Route,
-    title: 'Schedule',
-    body:
-      'A deterministic optimizer groups places by area and walks the clock, so each day is a sensible route rather than a list.',
-  },
-];
-
-/**
- * The three verification outcomes.
- *
- * This is the section that earns the headline, so it names the mechanism
- * rather than claiming quality. "Corrected" leads deliberately: it is the
- * state nobody has seen in a travel app, and the one that explains what
- * Wayline is for.
- */
-const OUTCOMES = [
-  {
-    icon: BadgeCheck,
-    name: 'Confirmed',
-    tone: 'text-verified',
-    chip: 'bg-verified-soft text-verified',
-    body:
-      'Found in OpenStreetMap, within a few hundred metres of where the model placed it. Counts as verified.',
-  },
-  {
-    icon: PencilLine,
-    name: 'Corrected',
-    tone: 'text-verified',
-    chip: 'bg-verified-soft text-verified',
-    body:
-      'Found, but somewhere else. Wayline moves the pin to the real coordinates and tells you how far it shifted. Also counts as verified.',
-  },
-  {
-    icon: ShieldQuestion,
-    name: 'Unconfirmed',
-    tone: 'text-estimate',
-    chip: 'bg-estimate-soft text-estimate',
-    body:
-      'Not found, or found somewhere implausible. It stays in your plan, clearly marked, and does NOT count towards the score.',
+    stops: 9,
+    verified: 6,
+    note: '3 need a check',
+    seed: { name: 'Hallstatt', days: 2, interests: ['Nature'] },
   },
 ];
 
@@ -239,38 +92,54 @@ export default function Landing({ onPlan, recentCount = 0, onViewTrips }) {
   const [tab, setTab] = useState('trip');
   const [destination, setDestination] = useState('');
   const [picked, setPicked] = useState(null);
+  const [origin, setOrigin] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [travellers, setTravellers] = useState(2);
   const [budget, setBudget] = useState('medium');
   const [pace, setPace] = useState('balanced');
-  const [interests, setInterests] = useState(['Food', 'History']);
+  const [interests, setInterests] = useState(['Temples', 'Nature']);
   const [touched, setTouched] = useState(false);
 
-  /**
-   * Day count is derived from the range, never entered.
-   * A 20-23 Dec trip is 4 days; nights is 3. Asking for both invites them to
-   * disagree.
-   */
+  /** Which cell's editor is open. One at a time. */
+  const [editing, setEditing] = useState(null);
+
   const nights = nightsBetween(startDate, endDate);
+
+  /**
+   * Days is DERIVED from the range, never typed.
+   * A 14-17 Dec trip is 4 days and 3 nights. Asking for both invites
+   * them to disagree.
+   */
   const days = useMemo(() => {
     if (nights === null) return 3;
-    return Math.min(10, Math.max(1, nights + 1));
+    return Math.min(14, Math.max(1, nights + 1));
   }, [nights]);
 
   const destinationError =
     touched && destination.trim().length < 2
-      ? 'Enter somewhere to go — at least two characters.'
+      ? 'Enter somewhere to go'
       : nights !== null && nights < 0
-        ? 'The end date is before the start date.'
+        ? 'The end date is before the start'
         : '';
 
-  const canSubmit = destination.trim().length >= 2 && (nights === null || nights >= 0);
+  const canSubmit =
+    destination.trim().length >= 2 && (nights === null || nights >= 0);
 
-  const activeTab = TABS.find((entry) => entry.id === tab) || TABS[0];
+  const partnerContext = {
+    destination: destination.trim(),
+    origin: origin.trim(),
+    startDate,
+    endDate,
+    travellers,
+  };
 
-  function toggleInterest(next) {
-    setInterests(next);
+  function toggleInterest(value) {
+    setInterests((current) =>
+      current.includes(value)
+        ? current.filter((item) => item !== value)
+        : [...current, value]
+    );
   }
 
   function submit(event) {
@@ -289,70 +158,37 @@ export default function Landing({ onPlan, recentCount = 0, onViewTrips }) {
     });
   }
 
-  function useExample(example) {
-    setDestination(example.destination);
+  function useSample(sample) {
+    setDestination(sample.seed.name);
     setPicked(null);
-    setInterests(example.interests);
-    setPace(example.pace);
+    setInterests(sample.seed.interests);
     setTouched(false);
-
-    // Pre-fill a plausible near-future range so the dates are not empty.
     const from = addDays(todayISO(), 21);
     setStartDate(from);
-    setEndDate(addDays(from, example.days - 1));
-
-    document.getElementById('plan-card')?.scrollIntoView({
-      behavior: 'smooth',
-      block: 'center',
-    });
+    setEndDate(addDays(from, sample.seed.days - 1));
+    document
+      .getElementById('plan')
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
-  /* The fields shared by all three tabs. Rendered once, placed by the bar. */
-  const coreFields = (
-    <>
-      <div className="wl-bar-cell wl-bar-cell--where">
-        <DestinationAutocomplete
-          value={destination}
-          onChange={(next) => {
-            setDestination(next);
-            setPicked(null);
-          }}
-          onSelect={setPicked}
-          error={destinationError}
-        />
-      </div>
-
-      <div className="wl-bar-cell wl-bar-cell--when">
-        <DateRangePicker
-          label="Dates"
-          start={startDate}
-          end={endDate}
-          minDate={todayISO()}
-          onChange={({ start, end }) => {
-            setStartDate(start);
-            setEndDate(end);
-          }}
-        />
-      </div>
-
-      <div className="wl-bar-cell wl-bar-cell--who">
-        <NumberStepper
-          label="Travellers"
-          value={travellers}
-          onChange={setTravellers}
-          min={1}
-          max={12}
-        />
-      </div>
-    </>
-  );
+  /* The date cell's three lines. */
+  const asDate = startDate ? new Date(`${startDate}T00:00:00`) : null;
+  const dateValue = asDate ? asDate.toLocaleDateString('en-GB', { day: 'numeric' }) : 'Add';
+  const dateSuffix = asDate
+    ? asDate.toLocaleDateString('en-GB', { month: 'short', year: '2-digit' })
+    : 'dates';
+  const dateHint = asDate
+    ? asDate.toLocaleDateString('en-GB', { weekday: 'long' })
+    : 'Optional';
 
   return (
-    <div className="wl-landing">
-      {/* ============================== hero ============================== */}
-      <section className="relative">
-        {/* The photograph. Priority-loaded: it is the first thing on screen,
-            so lazy-loading it would guarantee a blank hero on first paint. */}
+    <div className="bg-page">
+      {/* The dark utility strip and the white nav are the SHELL's, not
+          this page's - see components/AppShell.jsx. Putting them here
+          would mean every other screen lost them. */}
+
+      {/* ========================= hero ========================== */}
+      <section className="relative h-[360px] overflow-hidden bg-photo-fallback">
         <Photo
           photo={PHOTOS.hero}
           alt={`${PHOTOS.hero?.place || 'A mountain monastery'} at dusk`}
@@ -360,360 +196,449 @@ export default function Landing({ onPlan, recentCount = 0, onViewTrips }) {
           credit="none"
           ratio=""
           className="absolute inset-0 size-full"
+          imgClassName="wl-ken"
         />
-        {/* Bottom-weighted scrim: a flat wash dulls the whole image, where
-            this keeps the sky and darkens only the band the text sits in. */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-[image:var(--photo-scrim)]"
-        />
+        {/* A FLAT scrim. The canvas has no gradients anywhere. */}
+        <div className="absolute inset-0 bg-scrim" aria-hidden="true" />
 
-        <div className="relative mx-auto w-full max-w-(--container-content) px-4 pt-16 pb-0 sm:px-6 sm:pt-24">
-          <div className="max-w-2xl">
-            <h1 className="font-display text-[clamp(2rem,1.2rem+3.2vw,3.25rem)] leading-[1.08] font-bold text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.45)]">
-              Plan the route.
-              <br />
-              Check the facts.
-            </h1>
-            <p className="mt-4 max-w-xl text-base text-white/90 sm:text-lg [text-shadow:0_1px_6px_rgba(0,0,0,0.5)]">
-              Wayline builds a day-by-day itinerary, then verifies every place
-              against OpenStreetMap — and tells you exactly how much of it
-              checked out.
-            </p>
-          </div>
-
-          {/* ------------------------- the search bar ---------------------- *
-            * Overlapping the bottom edge of the photograph, which is what
-            * ties the picture to the action instead of stacking a banner on
-            * top of a widget. The negative margin below is what produces the
-            * overlap; the hero section has no bottom padding for that reason.
-            * -------------------------------------------------------------- */}
-          <div className="mt-10 -mb-8 sm:mt-14 sm:-mb-10" id="plan-card">
-            <Tabs value={tab} onValueChange={setTab}>
-              <TabsList className="px-1">
-                {TABS.map((entry) => (
-                  <TabsTrigger
-                    key={entry.id}
-                    value={entry.id}
-                    className="px-2.5 text-[13px] sm:px-4 sm:text-sm"
-                  >
-                    <entry.icon aria-hidden="true" />
-                    {/* Labels stay visible at every width. Measured at
-                        390px: the three come to 351px of the 390
-                        available, so hiding them only cost legibility -
-                        three bare icons do not say "Stay" or
-                        "Getting there". */}
-                    <span>{entry.label}</span>
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-
-              {TABS.map((entry) => (
-                <TabsContent key={entry.id} value={entry.id} className="mt-0">
-                  <Card className="rounded-tl-none shadow-raised">
-                    <form onSubmit={submit} noValidate>
-                      <div className="wl-searchbar">
-                        {coreFields}
-
-                        <div className="wl-bar-cell wl-bar-cell--go">
-                          <Button
-                            type="submit"
-                            size="lg"
-                            fullWidth
-                            disabled={!canSubmit}
-                            aria-describedby={!canSubmit ? 'plan-blocked' : undefined}
-                          >
-                            <Search aria-hidden="true" />
-                            <span className="truncate">{entry.submit}</span>
-                          </Button>
-                        </div>
-                      </div>
-
-                      {/* ------------- the secondary row ------------------ */}
-                      <div className="grid gap-4 border-t border-line px-4 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] sm:gap-6">
-                        <div>
-                          <span className="mb-1.5 block text-xs font-semibold tracking-wide text-muted uppercase">
-                            Budget
-                          </span>
-                          <Segmented
-                            label="Budget"
-                            value={budget}
-                            onChange={setBudget}
-                            options={BUDGETS}
-                          />
-                        </div>
-                        <div>
-                          <span className="mb-1.5 block text-xs font-semibold tracking-wide text-muted uppercase">
-                            Pace
-                          </span>
-                          <Segmented
-                            label="Pace"
-                            value={pace}
-                            onChange={setPace}
-                            options={PACES}
-                          />
-                        </div>
-                      </div>
-
-                      <fieldset className="border-t border-line px-4 py-4">
-                        <legend className="mb-1.5 block text-xs font-semibold tracking-wide text-muted uppercase">
-                          Interests
-                        </legend>
-                        <ChipGroup
-                          label="Interests"
-                          value={interests}
-                          onChange={toggleInterest}
-                          options={INTERESTS.map((item) => ({
-                            value: item.value,
-                            label: item.value,
-                            icon: item.icon,
-                          }))}
-                        />
-                      </fieldset>
-
-                      <div className="flex flex-col gap-2 border-t border-line bg-sunken px-4 py-3 text-[13px] text-muted sm:flex-row sm:items-center sm:justify-between">
-                        <p className="max-w-2xl">{entry.note}</p>
-
-                        {/* Why the button is dead, stated rather than
-                            implied by a greyed-out colour alone. */}
-                        {!canSubmit ? (
-                          <p
-                            className="font-medium text-estimate"
-                            id="plan-blocked"
-                            role="status"
-                          >
-                            Enter a destination to continue
-                          </p>
-                        ) : null}
-                      </div>
-                    </form>
-                  </Card>
-                </TabsContent>
-              ))}
-            </Tabs>
-
-            {/* The hero photograph's credit. Outside the image box because
-                the search bar overlaps the corner the credit would sit in. */}
-            <div className="mt-3 flex justify-end">
-              <Attribution photo={PHOTOS.hero} />
-            </div>
-          </div>
+        <div className="relative mx-auto w-full max-w-(--container-page) px-4 pt-14 sm:px-6 sm:pt-16">
+          <h1 className="wl-up max-w-[22ch] text-[30px] leading-[1.15] font-extrabold tracking-[-0.02em] text-white sm:text-[38px]">
+            Plan the route. Check the facts.
+          </h1>
+          <p
+            className="wl-up mt-2.5 max-w-[52ch] text-[14px] text-white/90 sm:text-base"
+            style={{ animationDelay: '.15s' }}
+          >
+            Day-by-day itineraries where every place is looked up on the map
+            before it reaches you.
+          </p>
         </div>
       </section>
 
-      {/* ========================= how it works ========================= */}
-      <section
-        className="mx-auto w-full max-w-(--container-content) px-4 pt-16 pb-4 sm:px-6"
-        aria-labelledby="how-heading"
-      >
-        <h2
-          className="font-display text-2xl font-bold text-fg sm:text-[28px]"
-          id="how-heading"
+      {/* ==================== search widget ====================== */}
+      <div className="mx-auto w-full max-w-(--container-page) px-4 sm:px-6">
+        <form
+          id="plan"
+          onSubmit={submit}
+          noValidate
+          className="wl-up relative -mt-[130px] rounded-md border border-line bg-surface shadow-widget sm:-mt-[150px]"
+          style={{ animationDelay: '.25s' }}
         >
-          How Wayline works
-        </h2>
-        <p className="mt-2 max-w-2xl text-sm text-muted">
-          Three steps, and the middle one is the reason this exists.
-        </p>
+          {/* -------------------- intent tabs -------------------- */}
+          <div
+            className="flex overflow-x-auto border-b border-line-soft px-2"
+            role="tablist"
+            aria-label="What would you like to do?"
+          >
+            {PARTNER_TABS.map((entry) => {
+              const Icon = TAB_ICONS[entry.id];
+              const active = entry.id === tab;
+              const classes = [
+                'flex shrink-0 flex-col items-center gap-1.5 px-5 pt-3.5 pb-2.5 sm:px-6',
+                'text-[13px] whitespace-nowrap transition-colors',
+                'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink',
+                active
+                  ? 'border-b-[3px] border-ink font-semibold text-ink-dark'
+                  : 'font-medium text-muted hover:text-text',
+              ].join(' ');
 
-        <ol className="mt-6 grid gap-4 sm:grid-cols-3">
-          {STEPS.map((step, index) => (
-            <li key={step.title}>
-              <Card className="h-full">
-                <CardBody className="p-5">
-                  <div className="flex items-center gap-3">
-                    <span className="flex size-8 items-center justify-center rounded-md bg-primary-soft text-sm font-semibold text-primary-soft-fg tabular">
-                      {index + 1}
-                    </span>
-                    <step.icon
-                      className="size-5 text-primary"
-                      aria-hidden="true"
-                    />
-                  </div>
-                  <CardTitle className="mt-3 text-lg" data-testid="step-title">
-                    {step.title}
-                  </CardTitle>
-                  <p className="mt-1.5 text-sm text-muted">{step.body}</p>
-                </CardBody>
-              </Card>
-            </li>
-          ))}
-        </ol>
-      </section>
+              /*
+               * The partner tabs are ANCHORS, not buttons. They leave the
+               * site, so they must behave like links: middle-click, open
+               * in a new tab, copy address. A styled button breaks all
+               * three.
+               */
+              return entry.id === 'trip' ? (
+                <button
+                  key={entry.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setTab(entry.id)}
+                  className={classes}
+                >
+                  <Icon className="size-6" aria-hidden="true" />
+                  {entry.label}
+                </button>
+              ) : (
+                <a
+                  key={entry.id}
+                  href={partnerUrl(entry.id, partnerContext)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={classes}
+                  data-testid="partner-tab"
+                >
+                  <Icon className="size-6" aria-hidden="true" />
+                  {entry.label}
+                </a>
+              );
+            })}
 
-      {/* =========================== examples =========================== */}
-      <section
-        className="mx-auto w-full max-w-(--container-content) px-4 py-10 sm:px-6"
-        aria-labelledby="examples-heading"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2
-              className="font-display text-2xl font-bold text-fg sm:text-[28px]"
-              id="examples-heading"
-            >
-              Example trips
-            </h2>
-            <p className="mt-2 max-w-2xl text-sm text-muted">
-              Starting points that fill in the form above. Nothing is planned
-              until you press the button.
+            <p className="ml-auto hidden shrink-0 self-center pr-5 text-[12px] text-subtle lg:block">
+              Hotels, trains, buses and cabs open the partner&rsquo;s own site
             </p>
           </div>
-          <span className="inline-flex h-6 items-center rounded-full border border-line bg-sunken px-2.5 text-[11px] font-medium text-muted">
-            Examples, not saved plans
-          </span>
-        </div>
 
-        <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {EXAMPLES.map((example) => (
-            <li key={example.destination}>
-              {/*
-                * A card, not a button that looks like a card. The whole tile
-                * is clickable via the overlay below, which keeps one primary
-                * filled button on the page - the submit in the bar.
-                */}
-              <Card className="group relative h-full overflow-hidden transition-shadow duration-150 hover:shadow-raised">
-                <Photo
-                  photo={example.photo}
-                  alt={`${example.destination}`}
-                  ratio="aspect-[3/2]"
+          {/* -------------------- the search row ------------------ */}
+          <div className="px-4 pt-5 sm:px-5">
+            <FieldRow>
+              {/* Destination is the one typed cell, so it holds a real
+                  input rather than a display value. */}
+              <div
+                className={`min-w-0 px-[18px] py-3.5 ${
+                  destinationError ? 'bg-estimate-bg/50' : ''
+                }`}
+              >
+                <DestinationAutocomplete
+                  value={destination}
+                  onChange={(next) => {
+                    setDestination(next);
+                    setPicked(null);
+                  }}
+                  onSelect={setPicked}
+                  error={destinationError}
+                  label="Destination"
+                  placeholder="Kyoto"
+                  variant="field"
                 />
-                <CardBody>
-                  <CardTitle>
+              </div>
+
+              <Field
+                as="div"
+                label="Starting from"
+                value={
+                  <input
+                    value={origin}
+                    onChange={(e) => setOrigin(e.target.value)}
+                    placeholder="Add"
+                    maxLength={80}
+                    aria-label="Starting from"
+                    className="w-full border-0 bg-transparent p-0 text-[26px] leading-tight font-bold tracking-[-0.01em] text-text placeholder:text-faint focus-visible:outline-none"
+                  />
+                }
+                hint="Optional, for travel time"
+              />
+
+              <Field
+                label="Start date"
+                onClick={() => setEditing(editing === 'date' ? null : 'date')}
+                aria-expanded={editing === 'date'}
+                value={
+                  <>
+                    {dateValue}{' '}
+                    <span className="text-[16px] font-semibold">{dateSuffix}</span>
+                  </>
+                }
+                hint={dateHint}
+              />
+
+              <Field
+                label="Days"
+                onClick={() => setEditing(editing === 'date' ? null : 'date')}
+                value={days}
+                hint={`${Math.max(0, days - 1)} nights`}
+              />
+
+              <Field
+                label="Travellers and budget"
+                onClick={() => setEditing(editing === 'who' ? null : 'who')}
+                aria-expanded={editing === 'who'}
+                value={
+                  <>
+                    {travellers}{' '}
+                    <span className="text-[16px] font-semibold">
+                      {travellers === 1 ? 'Adult' : 'Adults'}
+                    </span>
+                  </>
+                }
+                hint={`${BUDGET_LABEL[budget]}, ${pace} pace`}
+              />
+            </FieldRow>
+
+            {/* ------------------ inline editors ----------------- */}
+            {editing === 'date' ? (
+              <div className="mt-3 rounded-md border border-line bg-surface-alt p-4">
+                <DateRangePicker
+                  label="Dates"
+                  start={startDate}
+                  end={endDate}
+                  minDate={todayISO()}
+                  maxRangeDays={14}
+                  onChange={({ start, end }) => {
+                    setStartDate(start);
+                    setEndDate(end);
+                  }}
+                />
+              </div>
+            ) : null}
+
+            {editing === 'who' ? (
+              <div className="mt-3 grid gap-4 rounded-md border border-line bg-surface-alt p-4 sm:grid-cols-3">
+                <NumberStepper
+                  label="Travellers"
+                  value={travellers}
+                  onChange={setTravellers}
+                  min={1}
+                  max={12}
+                />
+                <fieldset>
+                  <legend className="mb-1.5 text-[12px] font-semibold tracking-wide text-subtle uppercase">
+                    Budget
+                  </legend>
+                  <div className="flex flex-wrap gap-1.5">
+                    {Object.entries(BUDGET_LABEL).map(([value, label]) => (
+                      <Chip
+                        key={value}
+                        active={budget === value}
+                        onClick={() => setBudget(value)}
+                      >
+                        {label}
+                      </Chip>
+                    ))}
+                  </div>
+                </fieldset>
+                <fieldset>
+                  <legend className="mb-1.5 text-[12px] font-semibold tracking-wide text-subtle uppercase">
+                    Pace
+                  </legend>
+                  <div className="flex flex-wrap gap-1.5">
+                    {['relaxed', 'balanced', 'packed'].map((value) => (
+                      <Chip
+                        key={value}
+                        active={pace === value}
+                        onClick={() => setPace(value)}
+                      >
+                        {value}
+                      </Chip>
+                    ))}
+                  </div>
+                </fieldset>
+              </div>
+            ) : null}
+
+            {/* -------------------- interests -------------------- */}
+            <div className="mt-4 flex flex-wrap items-center gap-2.5 pb-11 text-[13px]">
+              <span className="font-semibold text-muted">Interests</span>
+              {INTERESTS.map((value) => (
+                <Chip
+                  key={value}
+                  active={interests.includes(value)}
+                  onClick={() => toggleInterest(value)}
+                  data-testid="interest-chip"
+                >
+                  {value}
+                </Chip>
+              ))}
+
+              <span className="ml-auto text-muted">
+                Popular:{' '}
+                {POPULAR.map((city, index) => (
+                  <span key={city}>
                     <button
                       type="button"
-                      onClick={() => useExample(example)}
-                      className="text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                      data-testid="example-name"
+                      onClick={() => {
+                        setDestination(city);
+                        setPicked(null);
+                        setTouched(false);
+                      }}
+                      className="text-ink-dark underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                     >
-                      {/* The stretched hit area. Sits under the attribution
-                          links so those stay clickable. */}
-                      <span className="absolute inset-0 z-0" aria-hidden="true" />
-                      {example.destination}
+                      {city}
                     </button>
-                  </CardTitle>
-                  <CardMeta>
-                    {example.days} days · {example.interests.join(', ')}
-                  </CardMeta>
-                  <p className="mt-2 text-sm text-muted">{example.blurb}</p>
-                  <span className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-medium text-primary">
-                    Use this as a start
-                    <ArrowRight
-                      className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5"
-                      aria-hidden="true"
-                    />
+                    {index < POPULAR.length - 1 ? ' · ' : ''}
                   </span>
-                </CardBody>
-              </Card>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {/* ============================= trust ============================= */}
-      <section
-        className="border-y border-line bg-sunken"
-        aria-labelledby="trust-heading"
-      >
-        <div className="mx-auto w-full max-w-(--container-content) px-4 py-12 sm:px-6">
-          <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-12">
-            <div>
-              <h2
-                className="font-display text-2xl font-bold text-fg sm:text-[28px]"
-                id="trust-heading"
-              >
-                Why you can trust the plan
-              </h2>
-              <p className="mt-3 text-sm text-muted">
-                Every itinerary carries a verification score: how many of its
-                places Wayline could actually find in OpenStreetMap. Not a
-                rating, not a confidence percentage invented by a model — a
-                count of lookups that succeeded.
-              </p>
-
-              {/* The score, as it appears on a real trip. Labelled as an
-                  example so it cannot be mistaken for live data. */}
-              <div className="mt-6 max-w-sm rounded-xl border border-line bg-surface p-5 shadow-card">
-                <div className="flex items-baseline justify-between gap-4">
-                  <span className="text-xs font-semibold tracking-wide text-muted uppercase">
-                    Verification score
-                  </span>
-                  <span
-                    className="rounded-full border border-line px-2 py-0.5 text-[11px] text-subtle"
-                    data-testid="example-tag"
-                  >
-                    Example
-                  </span>
-                </div>
-
-                <p className="mt-3 flex items-baseline gap-2">
-                  <span
-                    className="font-display text-4xl font-bold text-verified tabular"
-                    data-testid="verify-score"
-                  >
-                    14
-                  </span>
-                  <span className="text-lg text-muted tabular">of 15</span>
-                </p>
-
-                {/* A bar, not a ring: the quantity is a proportion of a
-                    known total, and a bar reads as "most of them". */}
-                <div
-                  className="mt-3 h-2 overflow-hidden rounded-full bg-inset"
-                  role="img"
-                  aria-label="14 of 15 places verified"
-                >
-                  <div
-                    className="h-full rounded-full bg-verified"
-                    style={{ width: `${(14 / 15) * 100}%` }}
-                  />
-                </div>
-
-                <p className="mt-3 text-[13px] text-muted">
-                  13 confirmed, 1 corrected, 1 we could not confirm — and it
-                  says which.
-                </p>
-              </div>
+                ))}
+              </span>
             </div>
+          </div>
 
-            <ul className="grid gap-3 self-start">
-              {OUTCOMES.map((outcome) => (
-                <li
-                  key={outcome.name}
-                  className="flex gap-3 rounded-xl border border-line bg-surface p-4"
-                  data-testid="verify-outcome"
-                >
+          {/* --------------------- the CTA --------------------- */}
+          <div className="absolute inset-x-0 -bottom-6 flex justify-center">
+            <Button
+              type="submit"
+              variant="cta"
+              size="cta"
+              disabled={!canSubmit}
+              aria-describedby={!canSubmit ? 'plan-blocked' : undefined}
+              data-testid="plan-trip"
+              className={canSubmit ? 'wl-pulse w-[260px]' : 'w-[260px]'}
+            >
+              PLAN TRIP
+            </Button>
+          </div>
+
+          {!canSubmit ? (
+            <p id="plan-blocked" role="status" className="sr-only">
+              Enter a destination to continue
+            </p>
+          ) : null}
+        </form>
+
+        <div className="mt-2 flex justify-end">
+          <Attribution photo={PHOTOS.hero} />
+        </div>
+      </div>
+
+      {/* ====================== trust strip ====================== */}
+      <div className="mx-auto w-full max-w-(--container-page) px-4 pt-12 sm:px-6">
+        <Card className="wl-up grid grid-cols-1 divide-y divide-line-soft sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4">
+          {[
+            [
+              'Places checked on the map',
+              'Each stop is looked up in OpenStreetMap. Mismatches are shown, not hidden.',
+            ],
+            [
+              'Routes with less backtracking',
+              'Stops are grouped by area and ordered to cut distance. Each trip shows what it saved.',
+            ],
+            [
+              'Costs marked as estimates',
+              'Prices and opening hours are labelled as estimates until you confirm them.',
+            ],
+            [
+              'Photos with credit',
+              'Images come from Wikimedia Commons with author and licence shown.',
+            ],
+          ].map(([title, body], index) => (
+            <div
+              key={title}
+              className={`px-5 py-4 ${index < 3 ? 'lg:border-r lg:border-line-soft' : ''}`}
+              data-testid="trust-point"
+            >
+              <h3 className="text-sm font-bold text-text">{title}</h3>
+              <p className="mt-1 text-[13px] leading-relaxed text-muted">{body}</p>
+            </div>
+          ))}
+        </Card>
+      </div>
+
+      {/* =================== sample itineraries ================== */}
+      <div className="mx-auto w-full max-w-(--container-page) px-4 pt-10 sm:px-6">
+        <Card className="p-5 sm:p-6">
+          <CardHeading>Sample itineraries</CardHeading>
+          <CardSub className="mt-1">
+            Real runs of the planner, with their verification counts.
+          </CardSub>
+
+          <div className="wl-stagger mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {SAMPLES.map((sample) => (
+              <button
+                key={sample.destination}
+                type="button"
+                onClick={() => useSample(sample)}
+                data-testid="sample-trip"
+                className="wl-lift block overflow-hidden rounded-md border border-line text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              >
+                <Photo photo={sample.photo} alt={sample.destination} ratio="aspect-[16/10]" />
+                <div className="p-4">
+                  <h3 className="text-sm font-bold text-text">{sample.destination}</h3>
+                  <p className="mt-0.5 text-[13px] text-subtle tabular">
+                    {sample.days} days · {sample.stops} stops
+                  </p>
+                  <p className="mt-2 flex flex-wrap items-center gap-x-2 text-[13px]">
+                    <span className="font-semibold text-verified-text tabular">
+                      {sample.verified} of {sample.stops} confirmed
+                    </span>
+                    <span className="text-subtle">· {sample.note}</span>
+                  </p>
+                </div>
+              </button>
+            ))}
+
+            {/* The third card is the invitation, not a third sample. */}
+            <div className="flex flex-col justify-center rounded-md border border-dashed border-line-strong p-5">
+              <h3 className="text-sm font-bold text-text">Your destination</h3>
+              <p className="mt-1 text-[13px] text-muted">
+                Enter a city above to build and check your own trip.
+              </p>
+              <a
+                href="#plan"
+                className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink-dark hover:underline"
+              >
+                Start planning
+                <ArrowRight className="size-3.5" aria-hidden="true" />
+              </a>
+            </div>
+          </div>
+        </Card>
+      </div>
+
+      {/* ====================== label table ====================== */}
+      <div className="mx-auto w-full max-w-(--container-page) px-4 pt-10 sm:px-6" id="labels">
+        <Card className="p-5 sm:p-6">
+          <CardHeading as="h2">What the labels on each stop mean</CardHeading>
+
+          <dl className="mt-4 divide-y divide-line-soft">
+            {Object.entries(STATUSES).map(([key, status]) => (
+              <div key={key} className="grid gap-1 py-3 sm:grid-cols-[170px_1fr] sm:gap-4">
+                <dt>
                   <span
-                    className={`flex size-9 shrink-0 items-center justify-center rounded-md ${outcome.chip}`}
+                    className={`inline-flex h-[22px] items-center rounded-xs px-2 text-[11px] font-semibold ${
+                      status.tone === 'verified'
+                        ? 'bg-verified-bg text-verified-text'
+                        : status.tone === 'estimate'
+                          ? 'bg-estimate-bg text-estimate-text'
+                          : 'border border-line bg-surface-alt text-subtle'
+                    }`}
                   >
-                    <outcome.icon className="size-4.5" aria-hidden="true" />
+                    {status.label}
                   </span>
-                  <div className="min-w-0">
-                    <h3 className="font-display text-sm font-semibold text-fg">
-                      {outcome.name}
-                    </h3>
-                    <p className="mt-1 text-[13px] text-muted">{outcome.body}</p>
-                  </div>
-                </li>
-              ))}
+                </dt>
+                <dd className="text-[13px] leading-relaxed text-muted">
+                  {status.blurb}
+                  {status.counts ? null : (
+                    <span className="text-subtle">
+                      {' '}
+                      Does not count towards the verification score.
+                    </span>
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </Card>
+      </div>
 
-              <li className="rounded-xl border border-dashed border-line px-4 py-3 text-[13px] text-muted">
-                What Wayline does <strong className="text-fg">not</strong> check:
-                opening hours, prices, or whether a place is still in business.
-                Times and costs are estimates, never quotes.
-              </li>
-            </ul>
+      {/* ======================= B2B band ======================== */}
+      <div
+        className="mx-auto w-full max-w-(--container-page) px-4 pt-10 pb-12 sm:px-6"
+        id="business"
+      >
+        <div className="rounded-md bg-footer px-6 py-7 text-white sm:px-8">
+          <p className="text-[12px] font-semibold tracking-[0.08em] text-on-dark uppercase">
+            For travel agencies and platforms
+          </p>
+          <h2 className="mt-2 max-w-[28ch] text-[24px] leading-tight font-bold">
+            Put verified itineraries on your own site
+          </h2>
+          <p className="mt-2 max-w-[62ch] text-[14px] text-on-dark">
+            A REST API and an embeddable widget, themed to your brand. Every
+            itinerary carries the same verification data you see here.
+          </p>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <Button asChild variant="primary" size="md">
+              <a href="/docs">API documentation</a>
+            </Button>
+            <Button
+              asChild
+              variant="secondary"
+              size="md"
+              className="border-white/25 bg-transparent text-white hover:bg-white/10"
+            >
+              <a href="/business">Request a demo</a>
+            </Button>
           </div>
         </div>
-      </section>
+      </div>
 
       {recentCount > 0 ? (
-        <section className="mx-auto w-full max-w-(--container-content) px-4 py-10 sm:px-6">
-          <Button variant="outline" onClick={onViewTrips}>
+        <div className="mx-auto w-full max-w-(--container-page) px-4 pb-12 sm:px-6">
+          <Button variant="secondary" onClick={onViewTrips}>
             Open my {recentCount} saved trip{recentCount === 1 ? '' : 's'}
             <ArrowRight aria-hidden="true" />
           </Button>
-        </section>
+        </div>
       ) : null}
     </div>
   );

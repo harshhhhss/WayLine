@@ -27,13 +27,14 @@ import {
 import { cn } from '../../lib/cn.js';
 import { Button } from '../ui/button.jsx';
 
-function Panel({ icon: Icon, title, children, testId }) {
+function Panel({ icon: Icon, title, children, testId, id }) {
   return (
     <section
-      className="rounded-xl border border-line bg-surface p-4"
+      className="rounded-xl border border-line bg-surface p-4 scroll-mt-32"
       data-testid={testId}
+      id={id}
     >
-      <h3 className="flex items-center gap-2 font-display text-sm font-semibold text-fg">
+      <h3 className="flex items-center gap-2 text-sm font-semibold text-fg">
         <Icon className="size-4 text-primary" aria-hidden="true" />
         {title}
       </h3>
@@ -56,7 +57,14 @@ export function WhyThisOrder({ insights, activeDay }) {
   const total = insights?.order?.total;
 
   return (
-    <Panel icon={Route} title="Why this order" testId="why-this-order">
+    <Panel
+      icon={Route}
+      title="Why this order"
+      testId="why-this-order"
+      // The day board links here with #why-this-order; scroll-mt on the
+      // panel keeps it clear of the sticky summary bar on arrival.
+      id="why-this-order"
+    >
       {!explanation ? (
         <Quiet>
           {/* The honest cases, named rather than hidden. */}
