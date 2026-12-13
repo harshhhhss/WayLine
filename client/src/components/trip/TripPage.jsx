@@ -101,6 +101,8 @@ export default function TripPage({
 
   const [pace, setPace] = useState(trip?.pace || 'balanced');
   const [repacing, setRepacing] = useState(false);
+  /** What the last pace change actually did, in the user's terms. */
+  const [paceNote, setPaceNote] = useState('');
 
   const [tweakPending, setTweakPending] = useState(false);
   const [tweakResult, setTweakResult] = useState(null);
@@ -238,8 +240,11 @@ export default function TripPage({
     const next = PACES[direction === 'slower' ? index - 1 : index + 1];
     if (!next) return;
 
+    const before = days.reduce((n, day) => n + realStops(day).length, 0);
+
     setRepacing(true);
     setTweakError('');
+    setPaceNote('');
 
     try {
       const result = await repaceTrip({
@@ -251,6 +256,30 @@ export default function TripPage({
       setUndoSnapshot({ days, unscheduled });
       setPace(result.pace);
       onApplyItinerary?.(result.itinerary, result.summary);
+
+      /*
+       * REPORT WHAT HAPPENED, NOT WHAT WAS ASKED FOR.
+       *
+       * "Slower pace" asks for fewer stops a day, and usually that is
+       * what it gets. But the target is `stopsPerDay x days`, so on a
+       * trip that already has fewer places than the slower target,
+       * re-running the optimizer can fit a previously set-aside stop
+       * back in - pressing "Slower pace" and watching the trip grow.
+       * That is the right plan and the wrong story, so the line below
+       * tells the actual story rather than repeating the request.
+       */
+      const after = result.itinerary.days.reduce(
+        (n, day) => n + day.stops.filter((s) => s.type === 'stop').length,
+        0
+      );
+      const moved = after - before;
+      setPaceNote(
+        moved === 0
+          ? `Now a ${result.pace} pace. The same ${after} stops still fit.`
+          : moved < 0
+            ? `Now a ${result.pace} pace. ${-moved} stop${moved === -1 ? '' : 's'} set aside below — nothing was deleted.`
+            : `Now a ${result.pace} pace. ${moved} set-aside stop${moved === 1 ? '' : 's'} fitted back in.`
+      );
       setAnnouncement(`Pace changed to ${result.pace}.`);
     } catch (error) {
       setTweakError(error.message);
@@ -402,6 +431,7 @@ export default function TripPage({
                 onToggleLock={toggleLock}
                 onRemove={onRemoveStop}
                 onRepace={changePace}
+                paceNote={paceNote}
                 onAddStop={() =>
                   document
                     .querySelector('[data-testid="tweak-input"]')

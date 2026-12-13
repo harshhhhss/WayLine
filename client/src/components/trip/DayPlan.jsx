@@ -59,6 +59,7 @@ export default function DayPlan({
   activeStop,
   busy = false,
   pace,
+  paceNote = '',
   onActivateStop,
   onToggleLock,
   onRemove,
@@ -198,6 +199,15 @@ export default function DayPlan({
             Add a stop
           </Button>
         </div>
+
+        {paceNote ? (
+          <p
+            className="mt-2.5 rounded-xs bg-ink-tint px-2.5 py-2 text-[12px] text-ink-on-tint"
+            data-testid="pace-note"
+          >
+            {paceNote}
+          </p>
+        ) : null}
 
         <p className="mt-2.5 text-[11px] text-subtle">
           A pace change only re-sorts the places this trip already has. No new

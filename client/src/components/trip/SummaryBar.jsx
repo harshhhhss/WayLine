@@ -96,10 +96,14 @@ export default function SummaryBar({
             * and the fourth is "Mid-range, relaxed", which was being
             * truncated to "Mid-ra…" - two words at 26px need about
             * 250px. Style gets the room, the button takes only what it
-            * needs, and the three short cells give up what they do not
-            * use.
+            * needs, and the short cells give up what they do not use.
+            *
+            * DATES needs almost as much as STYLE, which is not obvious
+            * from the canvas: it reads "14-16 Dec 2026" in Britain but
+            * "Dec 14 - 16, 2026" in America, and the American form is
+            * the longer one. Sized for the longer.
             */}
-          <FieldRow className="hidden min-w-0 flex-1 basis-[560px] md:grid md:grid-cols-[1fr_0.9fr_0.75fr_1.7fr_auto]">
+          <FieldRow className="hidden min-w-0 flex-1 basis-[560px] md:grid md:grid-cols-[0.95fr_1.3fr_0.7fr_1.4fr_auto]">
             <Field
               as="div"
               label="Trip"

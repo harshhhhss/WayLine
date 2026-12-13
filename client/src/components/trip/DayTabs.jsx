@@ -59,6 +59,13 @@ function DayTab({ day, active, dragging, onSelect }) {
       onClick={() => onSelect(day.day)}
       data-testid="day-tab"
       data-day={day.day}
+      /*
+       * The count, as a number rather than as words to be scraped back
+       * out. A check that read the tab's text got 13 from "Day 1" +
+       * "3 stops", because the two spans join with no space between
+       * them - so a three-day trip of 14 stops counted as 74.
+       */
+      data-stops={stops}
       data-over={isOver ? 'true' : 'false'}
       className={cn(
         'min-w-[128px] rounded-xs border px-4 py-2.5 text-left transition-colors',

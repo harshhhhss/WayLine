@@ -150,7 +150,20 @@ export function VerificationCard({ geocoding, days = [] }) {
         {total === 0 ? (
           'No stops to check yet.'
         ) : missing === 0 ? (
-          'Every stop was found on OpenStreetMap at the position the planner expected.'
+          /*
+            * The "at the position the planner expected" clause is TRUE
+            * ONLY WHEN NOTHING MOVED. A live Lisbon trip printed "every
+            * stop was found at the position the planner expected"
+            * directly above "1 position moved to match the map", which
+            * is the page contradicting itself in two adjacent
+            * sentences - and on the one card whose entire job is to be
+            * believed.
+            */
+          geocoding?.corrected ? (
+            'Every stop was found on OpenStreetMap. Some were somewhere other than the planner expected and the pins were moved.'
+          ) : (
+            'Every stop was found on OpenStreetMap at the position the planner expected.'
+          )
         ) : (
           <>
             {missing} stop{missing === 1 ? '' : 's'} could not be matched on the

@@ -550,15 +550,19 @@ try {
    * Stops across the WHOLE trip, read from the day tabs.
    *
    * The canvas trip page shows one day at a time, so counting rows
-   * counts one day. Each tab says "N stops", which is the trip-wide
-   * figure the user is actually shown.
+   * counts one day. Each tab carries its own count on `data-stops`, so
+   * the trip-wide figure is available without opening every day.
+   *
+   * The attribute, not the tab's TEXT. "Day 1" and "3 stops" are two
+   * spans with no whitespace between them, so `textContent` reads
+   * "Day 13 stops" and a `(\d+)\s+stops?` match returns 13. A live
+   * three-day Lisbon trip of 14 stops counted as 74 that way, and the
+   * conservation assertion below would then have compared nonsense to
+   * a real number.
    */
   const tripStopCount = () =>
     page.$$eval('[data-testid="day-tab"]', (tabs) =>
-      tabs.reduce((sum, tab) => {
-        const match = tab.textContent.match(/(\d+)\s+stops?/);
-        return sum + (match ? Number(match[1]) : 0);
-      }, 0)
+      tabs.reduce((sum, tab) => sum + Number(tab.dataset.stops || 0), 0)
     );
 
   /* ---- tweak by text: preview, diff, keep, undo ---- */
@@ -576,10 +580,7 @@ try {
     .waitForFunction(
       (n) =>
         [...document.querySelectorAll('[data-testid="day-tab"]')].reduce(
-          (sum, tab) => {
-            const match = tab.textContent.match(/(\d+)\s+stops?/);
-            return sum + (match ? Number(match[1]) : 0);
-          },
+          (sum, tab) => sum + Number(tab.dataset.stops || 0),
           0
         ) < n,
       stopsBeforeTweak,
@@ -602,10 +603,7 @@ try {
     .waitForFunction(
       (n) =>
         [...document.querySelectorAll('[data-testid="day-tab"]')].reduce(
-          (sum, tab) => {
-            const match = tab.textContent.match(/(\d+)\s+stops?/);
-            return sum + (match ? Number(match[1]) : 0);
-          },
+          (sum, tab) => sum + Number(tab.dataset.stops || 0),
           0
         ) === n,
       stopsBeforeTweak,
