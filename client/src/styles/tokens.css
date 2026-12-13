@@ -288,7 +288,17 @@
 
     --text: #e8eef6;
     --text-muted: #9dacbe;
-    --text-subtle: #76859a;
+    /*
+         * Raised from #76859a, which failed WCAG AA.
+         *
+         * Measured 4.33:1 against --wl-surface-alt (#18212c) at 11px -
+         * the neutral status badge sits exactly there - where small text
+         * needs 4.5:1. Lighthouse flagged it identically on three
+         * consecutive runs, so it was a defect and not runner noise.
+         * This gives 4.94:1 on that worst case, 5.37:1 on --surface and
+         * 5.84:1 on --bg, and is still visibly quieter than --text-muted.
+         */
+    --text-subtle: #808fa4;
     --on-accent: #0b1626;
 
     --accent: #85afef;
@@ -369,7 +379,17 @@
 
   --text: #e8eef6;
   --text-muted: #9dacbe;
-  --text-subtle: #76859a;
+  /*
+       * Raised from #76859a, which failed WCAG AA.
+       *
+       * Measured 4.33:1 against --wl-surface-alt (#18212c) at 11px -
+       * the neutral status badge sits exactly there - where small text
+       * needs 4.5:1. Lighthouse flagged it identically on three
+       * consecutive runs, so it was a defect and not runner noise.
+       * This gives 4.94:1 on that worst case, 5.37:1 on --surface and
+       * 5.84:1 on --bg, and is still visibly quieter than --text-muted.
+       */
+  --text-subtle: #808fa4;
   --on-accent: #0b1626;
 
   --accent: #85afef;

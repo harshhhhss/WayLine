@@ -30,7 +30,7 @@ import Photo, { Attribution } from '../Photo.jsx';
 import DateRangePicker from '../ui/DateRangePicker.jsx';
 import NumberStepper from '../ui/NumberStepper.jsx';
 import { Button } from '../ui/button.jsx';
-import { Chip, STATUSES } from '../ui/badge.jsx';
+import { Badge, Chip, STATUSES } from '../ui/badge.jsx';
 import { Card, CardHeading, CardSub } from '../ui/card.jsx';
 import { FieldRow, Field } from '../ui/field.jsx';
 import { partnerUrl, PARTNER_TABS } from '../../lib/partners.js';
@@ -266,10 +266,24 @@ export default function Landing({ onPlan, recentCount = 0, onViewTrips }) {
           style={{ animationDelay: '.25s' }}
         >
           {/* -------------------- intent tabs -------------------- */}
+          {/*
+            * NOT a tablist, despite looking like one.
+            *
+            * It carried role="tablist" and failed the
+            * aria-required-children audit, and the audit was right: four
+            * of these five items are anchors that LEAVE the site, and a
+            * tablist may contain only tabs. The role described how the
+            * row looks rather than what it does, which is the usual way
+            * ARIA goes wrong.
+            *
+            * What it actually is: one in-page control plus four outbound
+            * links. So it is a labelled group, the current item carries
+            * aria-current, and nothing claims to be a tab.
+            */}
           <div
             className="flex overflow-x-auto border-b border-line-soft px-2"
-            role="tablist"
-            aria-label="What would you like to do?"
+            role="group"
+            aria-label="Plan a trip here, or open a partner site for hotels, trains, buses and cabs"
           >
             {PARTNER_TABS.map((entry) => {
               const Icon = TAB_ICONS[entry.id];
@@ -293,8 +307,7 @@ export default function Landing({ onPlan, recentCount = 0, onViewTrips }) {
                 <button
                   key={entry.id}
                   type="button"
-                  role="tab"
-                  aria-selected={active}
+                  aria-current={active ? 'page' : undefined}
                   onClick={() => setTab(entry.id)}
                   className={classes}
                 >
@@ -547,7 +560,15 @@ export default function Landing({ onPlan, recentCount = 0, onViewTrips }) {
               className={`px-5 py-4 ${index < 3 ? 'lg:border-r lg:border-line-soft' : ''}`}
               data-testid="trust-point"
             >
-              <h3 className="text-sm font-bold text-text">{title}</h3>
+              {/*
+                * h2, not h3. These four sit directly under the page's h1
+                * with no section heading in between, so h3 skipped a
+                * level - which is what heading-order flagged. They are
+                * four peer claims about what the product does, at the
+                * same level as the sections below it, and being visually
+                * small is not a reason to demote the semantics.
+                */}
+              <h2 className="text-sm font-bold text-text">{title}</h2>
               <p className="mt-1 text-[13px] leading-relaxed text-muted">{body}</p>
             </div>
           ))}
@@ -614,17 +635,14 @@ export default function Landing({ onPlan, recentCount = 0, onViewTrips }) {
             {Object.entries(STATUSES).map(([key, status]) => (
               <div key={key} className="grid gap-1 py-3 sm:grid-cols-[170px_1fr] sm:gap-4">
                 <dt>
-                  <span
-                    className={`inline-flex h-[22px] items-center rounded-xs px-2 text-[11px] font-semibold ${
-                      status.tone === 'verified'
-                        ? 'bg-verified-bg text-verified-text'
-                        : status.tone === 'estimate'
-                          ? 'bg-estimate-bg text-estimate-text'
-                          : 'border border-line bg-surface-alt text-subtle'
-                    }`}
-                  >
-                    {status.label}
-                  </span>
+                  {/*
+                    * The Badge component, not a hand-rolled copy of its
+                    * tones. This block had its own ternary over
+                    * verified/estimate/neutral, which meant badge.jsx -
+                    * the file whose header calls it the product's single
+                    * vocabulary - was not in fact the only definition.
+                    */}
+                  <Badge tone={status.tone}>{status.label}</Badge>
                 </dt>
                 <dd className="text-[13px] leading-relaxed text-muted">
                   {status.blurb}
