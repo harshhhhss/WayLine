@@ -266,6 +266,17 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          # BOTH lockfiles, explicitly.
+          #
+          # Without this, setup-node looks for a lock file at the
+          # repository ROOT and there is none - this is a two-package
+          # repo. The step failed with "Dependencies lock file is not
+          # found" and killed the job in 30s, before a single test ran.
+          # The server and client jobs always passed this path, which is
+          # why they were unaffected.
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
 
       - name: Install server
         working-directory: server
@@ -325,6 +336,9 @@ jobs:
         working-directory: client
         env:
           WAYLINE_UI_URL: http://localhost:5173
+        # The autocomplete check tries the live geocoder first and falls
+        # back to a recorded response when it does not answer, which on a
+        # shared runner is most of the time. See tests/fixtures/.
         run: npm run test:ui
 
       - name: Screenshots
