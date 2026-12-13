@@ -5,10 +5,10 @@
  *
  * WHY THE NUMBERS ARE PARSED RATHER THAN DECLARED
  * A test count written into a README or a badge is a claim that starts
- * rotting the moment it is written - this repo shipped a
- * "tests-318 passing" badge while the suite was at 604. Everything this
- * script reports is read out of the run it just performed, so the only
- * way for it to be wrong is for the run itself to be wrong.
+ * rotting the moment it is written - this repository shipped a badge
+ * claiming a test count that the suite had long since passed. Everything
+ * this script reports is read out of the run it just performed, so the
+ * only way for it to be wrong is for the run itself to be wrong.
  *
  * WHAT "LINT" MEANS HERE, HONESTLY
  * There is no ESLint configuration in this repository yet. Rather than

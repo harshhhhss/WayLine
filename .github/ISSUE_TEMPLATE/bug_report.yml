@@ -1,0 +1,66 @@
+name: Bug report
+description: Something behaves differently from what it says it does
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Wayline makes specific claims — that every place is checked
+        against OpenStreetMap, that the times are the optimizer's, that
+        costs are labelled estimates. The most useful bug report is one
+        where a claim and the behaviour disagree.
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce it
+      placeholder: |
+        1. Destination, dates, travellers, interests
+        2. What you clicked
+        3. What appeared
+    validations:
+      required: true
+
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Which suggestion provider
+      description: Shown at /api/health as `llm.provider`.
+      options:
+        - mock (no key — sample places)
+        - gemini (real key)
+        - not sure
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Commit or version
+      description: "`git rev-parse --short HEAD`, or the `version` field from /api/health."
+
+  - type: textarea
+    id: health
+    attributes:
+      label: /api/health
+      description: >
+        Paste the response. It carries the provider, the circuit-breaker
+        states and the active warnings, which answers most questions
+        about geocoding on its own.
+      render: json
+
+  - type: checkboxes
+    id: secrets
+    attributes:
+      label: Before you post
+      options:
+        - label: I have not pasted an API key, a connection string or a token anywhere in this report.
+          required: true

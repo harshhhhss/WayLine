@@ -2,254 +2,238 @@
 
 **Plan the route. Check the facts.**
 
-A MERN web app that turns a destination and a few preferences into a day-by-day
-itinerary with clock times, a route and a map. An LLM proposes the places, every
-one of them is checked against OpenStreetMap before it reaches your schedule,
-and a deterministic optimizer decides the order and the timing.
+A day-by-day trip planner where a language model proposes the places, every
+one of them is looked up in OpenStreetMap before it reaches your schedule, and
+a deterministic optimizer decides the order and the times.
 
-![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
-![Node](https://img.shields.io/badge/Node-20%2B-green.svg)
-![Tests](https://img.shields.io/badge/tests-318%20passing-brightgreen.svg)
+[![CI](https://github.com/harshhhhss/WayLine/actions/workflows/ci.yml/badge.svg)](https://github.com/harshhhhss/WayLine/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+[![Node](https://img.shields.io/badge/Node-20%2B-green.svg)](https://nodejs.org)
 
-## How it works
+![Planning a trip in Wayline](docs/screenshots/00-plan-a-trip.gif)
 
-Three stages, deliberately separated so that each one can be wrong without
-poisoning the others:
+---
 
-```
-request
-  │
-  ├─ 1. Gemini proposes candidate places
-  │      name, local name, coordinates, duration, priority, cost
-  │
-  ├─ 2. Sanitize + verify
-  │      coerce every field, drop invalid coordinates and duplicates,
-  │      then look each place up in OpenStreetMap
-  │
-  └─ 3. Optimizer schedules them
-         cluster by location → one cluster per day → order → walk the clock
-```
+## Live demo
 
-**1. The LLM only suggests.** Gemini returns a flat list of real places with
-coordinates, durations, priorities and costs. It never decides the order, the
-days or the times. It is also asked for each place's **local name** — the name
-used on the ground and in OpenStreetMap — because that is often the only name a
-gazetteer will match.
+**<DEMO_URL>** — not deployed yet. Setup is in
+[docs/DEPLOY-DEMO.md](docs/DEPLOY-DEMO.md).
 
-**2. The geocoder verifies.** `server/services/geocode.js` looks every place up
-against OpenStreetMap, through Photon with Nominatim as a fallback. Matching is
-**geographic, not textual**: a candidate is only eligible if it sits within
-60 km of the destination, and it is then judged on what kind of feature it is.
-This matters because gazetteers answer in the local script — "Kinkaku-ji" comes
-back as 金閣寺 — so comparing name strings would reject every correct result in
-Japan. A name check still runs where the scripts *are* comparable, to stop
-"Kyoto Ramen Koji" being accepted as "Kyoto Ramen Zenkichi".
+The demo runs on a mock LLM and needs no API key: nine curated cities, real
+place names, and a banner saying so. Everything else is genuine — the places
+are still verified against OpenStreetMap, the optimizer still schedules them,
+the map still draws real tiles. **The screenshots below are real-LLM mode**
+(Gemini, 13 December 2026).
 
-**3. The optimizer schedules.** `server/services/optimizer.js` contains no LLM
-calls and no I/O at all, so it is fully unit-testable and returns the same
-answer every run. It k-means clusters places into one cluster per day
-(haversine, farthest-point seeding — no randomness), sheds the lowest-priority
-stop from any day that cannot fit, orders each day nearest-neighbour then 2-opt,
-and walks the clock from 09:00 to a hard 19:00 ceiling.
+---
 
-## What the verification labels mean
+## Why it is built this way
 
-Every place in the itinerary carries one of four labels. They are the most
-important thing in the UI, because the difference between them is the difference
-between a place you can rely on and a plausible-sounding guess.
+**The model proposes. It does not decide.** A language model is good at
+"which places in Kyoto are worth two days" and unreliable at where those
+places are. So it is asked only for candidates — names, local-script names,
+rough coordinates, a duration and a priority — and nothing it returns is
+trusted yet.
 
-| Label | Meaning |
+**The gazetteer verifies.** Every candidate is looked up in OpenStreetMap. A
+place found where the model said it was is **Confirmed**. A place found
+somewhere else is **Corrected** and the pin moves — the distance moved is
+shown, because a 200 m correction and a 27 km one mean completely different
+things. A place that matches nothing is **Not confirmed** and stays in the
+plan, flagged, rather than being silently dropped. If the geocoder is
+unreachable the stop is **Not checked**, which is an admission and not a
+verdict. Only the first two count towards the score. Full detail:
+[docs/verification.md](docs/verification.md).
+
+**The optimizer schedules.** Clustering, ordering, travel gaps, the lunch
+rule and the 19:00 ceiling are plain deterministic code with no model call and
+no network. The same input always produces the same plan, which is what makes
+"this order saves 19 minutes" a claim anyone can check rather than something
+the model asserted about itself.
+
+They are separate so that each can be wrong without poisoning the others. A
+bad suggestion gets caught by verification. An unreachable geocoder degrades
+to "not checked" rather than to a confident lie. And the schedule is never
+something a model made up.
+
+### Measured on a real run
+
+| Trip | Verified | When |
+| --- | --- | --- |
+| Kyoto, 3 days, 15 stops | **15 / 15** confirmed | 13 Dec 2026 |
+| Lisbon, 3 days, 14 stops | **14 / 14** confirmed | 13 Dec 2026 |
+| Hallstatt, 2 days, 9 stops | **6 / 9** — a takeaway, a guesthouse and a viewing platform are genuinely not in OSM | an earlier run, date not recorded |
+
+All with Gemini for suggestions and Nominatim for verification. The Kyoto
+response is kept verbatim at
+[`docs/fixtures/kyoto-real-run.json`](docs/fixtures/kyoto-real-run.json) and is
+what the screenshots below are rendered from. There is no 10-city benchmark
+yet; these are the runs that have actually happened.
+
+---
+
+## What it looks like
+
+| | |
 | --- | --- |
-| **confirmed** | OpenStreetMap has this place, at the coordinates the model gave (within 1.5 km). Trust it. |
-| **corrected** | OpenStreetMap has this place, but somewhere else — **the coordinates were moved to the matching OSM feature** and the schedule was built from the corrected position. The distance moved is reported, and can be tens of kilometres. It can also mean the nearest OSM feature is a related one rather than the exact spot: a cave *entrance* rather than the cave, or a lake's centroid rather than its shore. |
-| **unconfirmed** | Nothing in OpenStreetMap matched this name near the destination, **or** something nearby matched geographically but names a different place and was rejected. The model's own coordinates are kept untouched and nothing is claimed about them. Check it exists before you rely on it. |
-| **unchecked** | The geocoder could not be reached at all. This is not evidence either way — the place is neither verified nor doubted. |
+| ![The trip page](docs/screenshots/02-trip-1440.png) | ![The verification rail](docs/screenshots/05-verification-rail.png) |
+| **The trip.** One day at a time, with the other days as tabs. Drag a stop onto another day's tab to move it. | **The rail.** The map, the colour legend, and the score — placed next to the pins it describes rather than in a header. |
+| ![A provenance receipt](docs/screenshots/06-provenance.png) | ![Show to driver](docs/screenshots/04-show-to-driver.png) |
+| **The receipt.** Every badge is a button: which gazetteer answered, what it matched, how far the pin moved, and what is *not* checked. | **Show to driver.** The local-script name, large, with coordinates as a fallback. Works with no signal. |
+| ![On a phone](docs/screenshots/03-trip-390.png) | ![Demo mode](docs/screenshots/08-demo-mode.png) |
+| **390 px.** The summary collapses to one line so the plan is above the fold. | **Demo mode.** What the keyless demo shows, and it says so. |
 
-Only **confirmed** and **corrected** count as verified. The API reports the
-tally per trip under `meta.geocoding`, and the UI shows it above the itinerary:
+---
 
-```json
-{ "total": 15, "confirmed": 14, "corrected": 0, "unconfirmed": 1, "unchecked": 0, "verified": 14 }
-```
+## What I would not claim yet
 
-A fallback geocoder never means a weaker standard of proof: a place is only
-reported as verified when a gazetteer actually returned a matching feature.
+Kept deliberately. [**docs/unverified.md**](docs/unverified.md) is the full
+list, with the exact check for each one.
 
-## Known limits
+- **The Mongo store has never run against a real MongoDB on this machine** —
+  no Docker, no `mongod`. The same contract the in-memory store passes is
+  written and runs in the CI `mongo` job, which fails the build if the tests
+  skip. That job has never executed on GitHub.
+- **Mapbox geocoding, routing and tiles are written from documentation**, not
+  exercised — there is no token here. The geocoding adapter is the
+  highest-risk item in the repository: if `proximity` filters rather than
+  biases, unconfirmed results would silently become confirmed.
+- **Nothing is deployed, and the CI workflow has never run.** Reading it did
+  find a real bug — an unterminated quote that would have failed the Mongo job
+  on every run — now fixed, with every `run:` block checked by `bash -n`.
+- **Verification is not infallible.** A Lisbon run matched "Carmo Convent" to
+  a different convent 27.9 km away sharing one word of its name, and counted
+  it as verified. The distance is shown, so it is visible — but a distance
+  ceiling would catch it automatically, and that is not built.
 
-Read these before trusting an itinerary.
+---
 
-- **Small venues are often missing from OpenStreetMap.** Cafés, takeaways and
-  guesthouses frequently have no OSM entry, so they come back `unconfirmed`
-  even when they exist. On one real run a 2-day Hallstatt trip verified 6 of 9
-  places; the three failures were a takeaway, a guesthouse and a viewing
-  platform, all real, none in OSM under a matchable name.
-- **Non-English destinations depend on the local name.** Gazetteer search is
-  monolingual: "Hallstatt Salt Mine" matches nothing, "Salzwelten Hallstatt"
-  resolves immediately. The model supplies the local name and it is queried
-  first, which is what lifts those trips from 1 verified place to most of them —
-  but when the model does not know the local name, the place goes unverified.
-- **Costs are estimates.** Activity prices come from the model, food is a flat
-  per-day allowance by budget tier, and nightly room rates are budget-tier
-  guesses — OpenStreetMap has no prices at all. Nothing here is a quote.
-- **Opening hours are not checked.** The optimizer will cheerfully schedule a
-  museum on the day it closes. Verify hours yourself.
-- **Travel time is a straight-line estimate**, not routed: haversine distance at
-  25 km/h plus a 5 minute buffer between stops. Real journeys differ.
-- **Transport and stay results are sample or estimated data** unless you wire in
-  a partner API. Nothing in this app is a live quote, and it never takes a
-  payment or issues a ticket — every booking button hands off to the provider's
-  own site.
-- **Days are balanced by location, not by stop count.** A dense city-centre day
-  may hold six stops while an outlying day holds two. That is intended: it
-  minimises travel.
-- **A pinned Gemini model id will eventually retire.** `gemini-2.5-flash` began
-  returning "no longer available to new users" mid-development. The default is a
-  rolling alias for that reason, and if the configured id is wrong the API error
-  lists the models your key can actually use.
+## Quick start
 
-## Setup
-
-Requires **Node.js 20 or newer** (developed on Node 24) and a free Google Gemini
-API key from <https://aistudio.google.com/apikey>. MongoDB is optional.
+Needs **Node 20+**. A Gemini key is optional — without one, set
+`LLM_PROVIDER=mock` and everything works on sample places.
 
 ```bash
-# 1. Install
-cd server && npm install
-cd ../client && npm install
-
-# 2. Configure
-cd ../server
-cp .env.example .env          # Windows PowerShell: copy .env.example .env
-# then open server/.env and paste your key into GEMINI_API_KEY=
-```
-
-### Environment variables
-
-All live in `server/.env`. Only `GEMINI_API_KEY` is required.
-
-| Variable | Required | Default | Notes |
-| --- | --- | --- | --- |
-| `GEMINI_API_KEY` | **yes** | — | Server-side only; never reaches the browser. |
-| `GEMINI_MODEL` | no | `gemini-flash-lite-latest` | Prefer a rolling alias — pinned ids retire. |
-| `PORT` | no | `5000` | The Vite dev server proxies `/api` to this port. |
-| `MONGO_URI` | no | — | Omit it and trips are not persisted; everything else still works. |
-| `GEOCODER_PROVIDERS` | no | `photon,nominatim` | Verification backends, in order. |
-| `PROVIDER_TIMEOUT_MS` | no | `8000` | Per-provider budget for transport/stay lookups. |
-| `TRANSPORT_PROVIDERS` | no | `mock,deeplink` | See `server/services/providers/README.md`. |
-| `HOTEL_PROVIDERS` | no | `osm,deeplink` | Same. |
-| `WAYLINE_CONTACT` | no | — | Contact address sent in the outbound `User-Agent`. Nominatim and Overpass ask for one; set it for anything beyond local use. |
-| `AFFILIATE_*` | no | — | Set any one and the UI shows a commission notice. |
-
-**Never commit `server/.env`.** It is gitignored; `server/.env.example` is the
-committed template and must stay empty.
-
-### Run the tests
-
-```bash
-cd server && npm test
-```
-
-318 tests on `node:test`, with no network calls and no API key required —
-`fetch` is stubbed wherever a provider or geocoder is involved.
-
-### Run both servers
-
-Two terminals:
-
-```bash
-# Terminal 1 — API on http://localhost:5000
-cd server && npm run dev
-```
-
-```bash
-# Terminal 2 — UI on http://localhost:5173
-cd client && npm run dev
+npm run install:all
+cp server/.env.example server/.env   # optional: add GEMINI_API_KEY
+npm run dev:server & npm run dev:client
 ```
 
 Then open <http://localhost:5173>.
 
-Note: `node --watch` does not track `.env` (dotenv reads it with `fs`, not
-`import`), so **restart the API after editing `.env`**.
-
-Other scripts:
-
 ```bash
-cd server && npm start        # API without file watching
-cd client && npm run build    # production build into client/dist
-cd client && npm run preview
+npm run verify        # parses, tests and builds — prints what it measured
+cd client && npm run test:ui   # Playwright, needs both servers up
 ```
 
-## Tech stack
+`npm run verify` never prints a number anyone wrote down by hand; see
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
-| Layer | What and why |
-| --- | --- |
-| **Server** | Node.js 20+, Express 4. Dependencies kept to four: `express`, `cors`, `dotenv`, `mongoose`. |
-| **LLM** | Google Gemini via its REST API, `responseMimeType: application/json`. No SDK. |
-| **Geocoding** | Photon, with Nominatim (OpenStreetMap) as a fallback. Both keyless and free; Nominatim is rate-limited to 1 request/second as its policy requires. |
-| **Database** | MongoDB via Mongoose — **optional**. Without it, planning is unchanged and the bookings checklist lives in `localStorage`. |
-| **Photographs** | Wikimedia Commons, via its own API. Only freely-licensed files are used — anything non-commercial, no-derivatives or unlicensed is refused rather than shown — and every image carries its author and licence on screen. Nothing is copied into this repository and nothing is hotlinked from anywhere else. |
-| **Client** | React 18 + Vite 6, Tailwind CSS 4 with shadcn-style components over Radix primitives, design tokens and full dark mode. |
-| **Maps** | Leaflet + react-leaflet over OpenStreetMap tiles. No map API key. |
-| **Tests** | `node:test` and `node:assert` only — no Jest, no Vitest. Browser behaviour is checked with Playwright. |
+### Environment
 
-Everything the app depends on at runtime is either free and keyless (Photon,
-Nominatim, OSM tiles, Wikimedia Commons) or your own Gemini key. There are no
-paid APIs.
+All in `server/.env`, which is git-ignored. `server/.env.example` is the
+committed template and holds placeholders only.
 
-### Attribution
+| Variable | Required | Default | Notes |
+| --- | --- | --- | --- |
+| `GEMINI_API_KEY` | only for real suggestions | — | Server-side only; never reaches the browser. Use `LLM_PROVIDER=mock` instead. |
+| `LLM_PROVIDER` | no | `gemini` | `mock` needs no key. Fatal in production unless `WAYLINE_DEMO_MODE=true`. |
+| `WAYLINE_CONTACT` | **in production** | — | Sent in the outbound `User-Agent`. Nominatim and Overpass require it; the server refuses to start without it in production. |
+| `PORT` | no | `5000` | Vite proxies `/api` here. |
+| `MONGO_URI` | no | — | Omit it and trips are not persisted; everything else works. |
+| `GEOCODER_PROVIDERS` | no | `photon,nominatim` | Verification backends, in order. |
+| `CORS_ORIGINS` | **in production** | — | Empty reflects any origin, which is fatal in production. |
+| `AUTH_SECRET` | **in production** | — | Signs session tokens. `openssl rand -hex 32`. |
+| `NODE_ENV=production` | — | — | Turns on a startup audit that **exits 1** rather than booting misconfigured. |
 
-Two obligations, both met in the product rather than in this file. Place data
-comes from OpenStreetMap under the ODbL and is credited in the footer of every
-page. Photographs come from Wikimedia Commons under CC BY and CC BY-SA, which
-require naming the author and the licence wherever the image appears — so the
-credit is rendered by the image component itself and a page cannot show one of
-these photographs without it.
+Full list in [`server/.env.example`](server/.env.example); deployment in
+[docs/deployment.md](docs/deployment.md).
 
-The landing page's photographs are resolved once and committed as data
-(`client/src/data/photos.json`). Regenerate them with:
+---
 
-```bash
-cd server && node scripts/build-photo-manifest.mjs
+## Architecture
+
+```mermaid
+flowchart TB
+    UI["React 18 + Vite<br/>Leaflet map"] -->|"POST /api/trips/plan"| API["Express 4"]
+
+    API --> LLM["LLM adapter<br/>gemini | mock"]
+    LLM -->|"candidate places"| SAN["Sanitize<br/>coerce, dedupe,<br/>hallucination guard"]
+
+    SAN --> GEO["Geocode<br/>photon → nominatim"]
+    GEO -.->|"circuit breaker<br/>opens after 2 failures"| GEO
+    GEO -->|"confirmed | corrected<br/>unconfirmed | unchecked"| OPT
+
+    OPT["Optimizer<br/>no model, no network<br/>cluster → order → clock"] --> TRIP["Itinerary<br/>+ meta.geocoding"]
+    TRIP --> API
+    API --> UI
+
+    API --> STORE["Store<br/>memory | mongo"]
+    API --> TILES["Tile proxy<br/>key never reaches browser"]
+    API --> PHOTOS["Wikimedia<br/>author + licence required"]
+
+    style OPT fill:#e6f4ee,stroke:#11845c
+    style GEO fill:#eaf1fc,stroke:#2f6fd0
+    style LLM fill:#fdf3e1,stroke:#b8740a
 ```
 
-## Project layout
+The amber box is the only part that can invent something. Everything
+downstream of it either verifies or is deterministic.
 
-```
-wayline/
-├── server/
-│   ├── server.js                 Express app, optional Mongo connect
-│   ├── routes/                   trips, reschedule, transport, hotels
-│   ├── services/
-│   │   ├── gemini.js             REST client, retry/backoff, JSON repair
-│   │   ├── places.js             Sanitation + hallucination guard
-│   │   ├── geocode.js            OSM verification (Photon → Nominatim)
-│   │   ├── optimizer.js          Deterministic scheduling (no LLM, no I/O)
-│   │   ├── planner.js            Multi-city assembly
-│   │   ├── costs.js  offers.js  stay.js  intercity.js  ics.js
-│   │   └── providers/            Transport and stay adapters (see its README)
-│   ├── utils/geo.js              haversine, travel time, median
-│   └── test/                     318 tests
-└── client/
-    └── src/
-        ├── App.jsx  api.js  cost.js  tripExport.js  dayColors.js
-        ├── styles.css  ui.css  features.css
-        ├── hooks/                useMediaQuery, useLocalStorage
-        └── components/           Timeline, TripMap, StayPanel, CostSummary,
-                                  VerifyBadge, BookingsChecklist, …
-```
+**Stack.** Node 20+ / Express 4, seven runtime dependencies. React 18 + Vite 6
++ Tailwind 4 over Radix primitives. Leaflet with OpenStreetMap tiles through a
+proxy, so a paid tile key never reaches the browser. `node:test` and
+`node:assert` only — no Jest, no Vitest. Browser behaviour in Playwright.
 
-## Repository
+---
 
-Suggested GitHub slug: **`wayline`**.
+## Security
 
-## Attribution
+- **No key reaches the browser.** Model, tile and geocoder calls are all
+  server-side; tiles and photos are proxied.
+- **The production guard refuses to start** on donated infrastructure, with
+  empty `CORS_ORIGINS`, without `AUTH_SECRET`, without `WAYLINE_CONTACT`, or
+  with a provider selected but unusable. It exits 1 and prints exactly what to
+  set.
+- **Secrets are redacted by name and by shape** in logs — a key pasted into a
+  query string is caught by its pattern, not only by its parameter name.
+- **scrypt** password hashing, **HS256** with a pinned algorithm, API keys
+  stored hashed, per-route rate limits with a separate credential bucket.
+- Found and fixed during development: two critical MongoDB driver advisories
+  (one a cross-tenant reply leak), an API key parser that broke on ~50% of
+  generated keys, `zod.url()` accepting `javascript:` as a tenant logo, and a
+  rate limiter constructed inside its request handler so the limit never
+  applied.
+
+Report a vulnerability by opening an issue — but never paste a key, a token or
+a connection string into one.
+
+---
+
+## Data and licences
 
 Place and map data © [OpenStreetMap](https://www.openstreetmap.org/copyright)
-contributors, [ODbL](https://opendatacommons.org/licenses/odbl/). Geocoding by
+contributors, [ODbL](https://opendatacommons.org/licenses/odbl/) — credited in
+the footer of every page and on the map. Geocoding by
 [Photon](https://photon.komoot.io/) and
-[Nominatim](https://nominatim.openstreetmap.org/) — both donated public
-services, used within their usage policies.
+[Nominatim](https://nominatim.openstreetmap.org/), donated public services used
+within their policies. Photographs from
+[Wikimedia Commons](https://commons.wikimedia.org/) under CC BY / CC BY-SA —
+the author and licence are rendered by the image component itself, so a page
+cannot show a photograph without its credit.
+
+More in [docs/data-sources.md](docs/data-sources.md).
+
+## Documentation
+
+| | |
+| --- | --- |
+| [verification.md](docs/verification.md) | What the four labels mean and how a match is accepted |
+| [limits.md](docs/limits.md) | What this does not do, and why |
+| [unverified.md](docs/unverified.md) | What has not been run, and the exact check for each |
+| [DEPLOY-DEMO.md](docs/DEPLOY-DEMO.md) | Deploying the keyless demo |
+| [deployment.md](docs/deployment.md) | A real deployment, with paid providers |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Running it, and the house rules |
 
 ## License
 

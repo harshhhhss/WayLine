@@ -1,0 +1,13 @@
+# Every change gets a review from the repository owner.
+#
+# A CODEOWNERS entry only has teeth when branch protection requires a
+# review on main. Without that it is a suggestion, which is still worth
+# having: it puts the right name on the pull request automatically.
+*       @harshhhhss
+
+# The two places where a careless change breaks a claim the product
+# makes about itself, called out so they are never reviewed casually.
+/server/services/optimizer.js   @harshhhhss
+/server/services/geocode.js     @harshhhhss
+/server/services/geocoding/     @harshhhhss
+/docs/unverified.md             @harshhhhss

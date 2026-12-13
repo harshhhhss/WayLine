@@ -148,7 +148,7 @@ jobs:
             echo "::error::no Mongo store tests passed"
             exit 1
           fi
-          echo "Mongo store tests ran against a real database.
+          echo "Mongo store tests ran against a real database."
 
   # ------------------------------------------------------------------ #
   client:

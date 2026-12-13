@@ -7,7 +7,7 @@ Two states only. **Verified** means it was executed and the evidence is
 named. **Unverified** means it was not, and the exact check is linked.
 There is no "probably fine".
 
-Last reviewed: 2026-12-12.
+Last reviewed: 2026-12-13.
 
 ---
 
@@ -16,7 +16,7 @@ Last reviewed: 2026-12-12.
 | # | Component | Status | Evidence, or the exact check |
 | --- | --- | --- | --- |
 | 1 | **Circuit breaker** (`services/geocoding/breaker.js`) | ✅ Verified | 23 unit tests with an injected clock, plus a live measurement with Photon genuinely unreachable: **26.3 s → 1.5 s** on the 4th autocomplete call, identical results. |
-| 2 | **Geocoding: Nominatim** | ✅ Verified | Used throughout; live Kyoto plan returns 8/8 verified with correct `localName` values. |
+| 2 | **Geocoding: Nominatim** | ✅ Verified, with a caveat | Live Kyoto plan returns 15/15 confirmed with correct `localName` values (13 Dec 2026; the response is kept at `docs/fixtures/kyoto-real-run.json`). **It will rate-limit and then block you**: repeated full-plan runs during one development session got this IP a flat `Access denied` from `nominatim.openstreetmap.org`. The policy allows about one request a second and a three-day plan makes fifteen. That is the policy and the circuit breaker both working, not a bug - but it means screenshots and demos must replay a saved plan rather than re-plan on every build. |
 | 3 | **Geocoding: Photon** | ⚠️ Unreachable here | Blocked on this network (12 s timeout; Nominatim answers in 1.3 s). Code path unchanged and previously working. Re-check from a network that can reach `photon.komoot.io`. |
 | 4 | **Wikimedia photos** | ✅ Verified | Real images decode in-browser during the UI checks; the colour-block fallback is proven by aborting every Wikimedia request. |
 | 5 | **Gemini (suggestions)** | ✅ Verified | Exercised in earlier sessions with a real key. |
@@ -30,11 +30,15 @@ Last reviewed: 2026-12-12.
 | 13 | **OSRM routing** | ❌ Unverified | No instance. Check `/table` response shape against your own server. There is deliberately **no default URL**: OSRM's public demo server is not licensed for production. |
 | 14 | **OSM tiles via the proxy** | ✅ Verified | Real tiles render in the trip-page screenshots through `/api/tiles`. |
 | 15 | **Docker images** | ❌ Unverified | Docker not installed (`command not found`). Neither image has been built. [Checklist §1](./verification-checklists.md#1-docker-images) — five checks, including non-root, SIGTERM under 2 s, and the SPA fallback. |
-| 16 | **CI workflow** | ⚠️ Partly verified | Every *command* has been run by hand locally (see below). The **workflow file itself has never executed on GitHub**; `act` is not installed. |
+| 16 | **CI workflow** | ⚠️ Partly verified — **one real bug found and fixed** | Every *command* has been run by hand locally (see below). The **workflow file itself has never executed on GitHub**; `act` is not installed. Reading it found a guaranteed failure: the final step of the `mongo` job ended with an unterminated double quote, so bash exited 2 on every run regardless of the tests. Every `run:` block is now extracted and checked with `bash -n`; all seven parse. That proves syntax, not behaviour - the first push is still the first real execution. |
 | 17 | **Lighthouse CI job** | ⚠️ Partly verified | `lhci healthcheck` passes and the config is accepted ("Configuration file found"). The **autorun has never completed**; no score from this machine is quoted anywhere. |
 | 18 | **Widget origin allow-list** | ❌ Unverified | The embed works end-to-end same-origin (branded, 8/8 verified, metered). The allow-list is **not exercised cross-origin** — same-origin sends no `Referer`, so the list is never consulted. Check: set `branding.allowedOrigins`, embed from an allowed origin (expect 200) and a disallowed one (expect 403), and confirm `frame-ancestors` matches. |
 | 19 | **Rate limiters** | ✅ Verified | The credential limiter tripped a real test run at 20 attempts/15 min and had to be made configurable. Per-key, tile and photo limiters exercised by the v1 and UI suites. |
 | 20 | **Production config guard** | ✅ Verified | Refuses to start on public infrastructure (exit 1, measured); starts cleanly on a full Mapbox config; 25 audit tests. |
+| 21 | **Demo mode** (`WAYLINE_DEMO_MODE`) | ⚠️ Partly verified | The flag is exercised locally: with it unset, `NODE_ENV=production` + `LLM_PROVIDER=mock` is fatal; with it set, the server boots and warns. `meta.demoMode` appears on real plan responses and the banner renders - both are in the screenshots. **Never run on Render**, so the blueprint in `render.yaml` is unexecuted. |
+| 22 | **Deploy blueprints** (`render.yaml`, `vercel.json`) | ❌ Unverified | Nothing has been deployed. The Vercel rewrite that sends `/api/*` to the Render host is the part most likely to be wrong, and it is the first thing `npm run smoke` checks - a missing rewrite returns HTML from `/api/health` rather than JSON. |
+| 23 | **Smoke test** (`scripts/smoke-demo.mjs`) | ✅ Verified against localhost | Run against the local demo instance: 10 of 11 checks pass. The failure is genuine and is the check earning its place - Nominatim was blocking this IP, so every stop came back `unchecked` and "verification actually ran" failed while everything else looked healthy. Never run against a deployed URL. |
+| 24 | **GIF encoder** (`client/scripts/gif.mjs`) | ✅ Verified | Encoded a synthetic four-frame animation and decoded it back correctly, then produced the 19-frame README animation, which renders. Not fuzzed, and it handles only the subset of GIF89a it writes. |
 
 ---
 
@@ -133,6 +137,38 @@ its keyboard path (the handle is a real button, focusable, with an
 instructive label - checked in `tests/ui-check.mjs`), but no automated
 test performs a full pointer drag onto a tab. Simulated drags are flaky
 enough that a green one would not be evidence.
+
+---
+
+## Known limit: Nominatim will block you before you notice
+
+During development on 13 December 2026 this machine ran perhaps a dozen
+full plans in an hour. Each one makes one geocoding request per
+suggested place, so that is roughly two hundred requests. Nominatim's
+usage policy allows about one per second from one source, and the
+response became:
+
+```
+Access denied. See https://operations.osmfoundation.org/policies/nominatim/
+```
+
+Nothing is broken. The circuit breaker opened after two failures and
+started skipping the provider, which is exactly its job, and stops then
+came back `unchecked` - "we did not look" - rather than `unconfirmed`,
+which would have been a lie.
+
+Three consequences worth knowing:
+
+- **Screenshots and demos replay a saved plan.** Rebuilding the
+  documentation should not cost a donated service a burst of traffic.
+  `docs/fixtures/kyoto-real-run.json` is a real response, kept.
+- **A deployed demo needs tight rate limits.** `render.yaml` sets
+  `RATE_LIMIT_MAX=48` per fifteen minutes, which allows four plans per
+  window per IP.
+- **A commercial deployment must not use Nominatim at all.** The
+  production audit already refuses it unless
+  `ALLOW_PUBLIC_SERVICES_IN_PRODUCTION` is set, and that is the right
+  default.
 
 ---
 

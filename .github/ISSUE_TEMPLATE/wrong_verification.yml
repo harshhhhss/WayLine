@@ -1,0 +1,55 @@
+name: A place was verified wrongly
+description: A stop is confirmed, corrected or rejected when it should not be
+labels: ["verification"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is the report that matters most. The product's whole claim
+        is that it tells you which places it could actually find, so a
+        wrong label is worse than a missing feature.
+
+        A known example is already documented: a convent in Lisbon was
+        "corrected" 27.9 km to a different building that shared one word
+        in its name, and counted as verified. See
+        [docs/unverified.md](../../docs/unverified.md).
+
+  - type: input
+    id: place
+    attributes:
+      label: The place
+      placeholder: "Carmo Convent, Lisbon"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: label
+    attributes:
+      label: What Wayline said
+      options:
+        - Confirmed — but it is the wrong place
+        - Corrected — but it moved to the wrong place
+        - Not confirmed — but the place exists and is findable
+        - Not checked — but the geocoder was available
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What it should have matched
+      description: >
+        A link to the OpenStreetMap object if you have one — open the
+        stop's provenance popover and use "Check it yourself on
+        OpenStreetMap" as a starting point.
+    validations:
+      required: true
+
+  - type: textarea
+    id: provenance
+    attributes:
+      label: The provenance popover
+      description: >
+        Click the status badge on the stop. Paste what it says: the
+        gazetteer, the matched name, the distance moved, and whether it
+        counts towards the score.
