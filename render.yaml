@@ -1,0 +1,107 @@
+# Render blueprint for the Wayline demo API.
+#
+# NOT A PRODUCTION TEMPLATE. This describes the public demo: no model
+# key, sample places, and the in-memory store. Every value that would
+# differ for a real deployment is called out in docs/DEPLOY-DEMO.md.
+#
+# No secret appears in this file and none should. `sync: false` means
+# Render prompts for the value in the dashboard and stores it there;
+# the repository never sees it.
+
+services:
+  - type: web
+    name: wayline-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: server
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /api/health
+
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+
+      - key: NODE_ENV
+        value: production
+
+      # ---------------------------------------------------------------
+      # The demo exception, declared rather than improvised.
+      #
+      # NODE_ENV=production plus LLM_PROVIDER=mock is exactly the mistake
+      # the startup audit exists to catch, so it is fatal unless
+      # WAYLINE_DEMO_MODE says otherwise. Setting it permits mock and
+      # NOTHING else: the public-services guard, CORS, AUTH_SECRET and
+      # the contact requirement all still apply. In exchange the server
+      # logs a warning at boot, every plan response carries
+      # `meta.demoMode`, and the trip page shows a banner.
+      # ---------------------------------------------------------------
+      - key: LLM_PROVIDER
+        value: mock
+      - key: WAYLINE_DEMO_MODE
+        value: "true"
+
+      # ---------------------------------------------------------------
+      # Public, donated infrastructure.
+      #
+      # The demo geocodes against Nominatim and serves OpenStreetMap
+      # tiles through the proxy. Both are donated and the audit refuses
+      # them in production unless this is set, because pointing a real
+      # product at them is freeloading.
+      #
+      # It is set here because this is a portfolio demo with a handful
+      # of visitors, the rate limits below keep it to a trickle, and the
+      # attribution each licence requires is rendered in the product.
+      # A commercial deployment switches to a paid geocoder and tile
+      # provider instead - see docs/deployment.md.
+      # ---------------------------------------------------------------
+      - key: ALLOW_PUBLIC_SERVICES_IN_PRODUCTION
+        value: "true"
+
+      # Strict ceilings, because the services above are not ours.
+      #
+      # There is no separate plan limit to set: planLimiter derives its
+      # ceiling as RATE_LIMIT_MAX / 12 (minimum 2), deliberately an order
+      # of magnitude below the general bucket, because one plan makes a
+      # model call plus one geocode per suggested place. 48 general
+      # requests per 15 minutes therefore allows 4 plans in the same
+      # window - a visitor can try a few cities and a scraper cannot.
+      - key: RATE_LIMIT_WINDOW_MS
+        value: "900000"
+      - key: RATE_LIMIT_MAX
+        value: "48"
+      - key: AUTH_RATE_LIMIT_MAX
+        value: "10"
+
+      # Render terminates TLS at its proxy, so the client IP arrives in
+      # X-Forwarded-For. Without this every visitor shares one bucket.
+      - key: TRUST_PROXY
+        value: "true"
+
+      # ---------------------------------------------------------------
+      # Set these in the Render dashboard. Values never live in git.
+      # ---------------------------------------------------------------
+
+      # The exact origin of the deployed frontend, e.g.
+      # https://wayline.vercel.app  — empty means "any origin", which is
+      # fatal in production.
+      - key: CORS_ORIGINS
+        sync: false
+
+      # An address you actually read. Nominatim, Overpass and Wikimedia
+      # ask for one so they can reach a human before blocking an IP.
+      # Missing is FATAL in production.
+      - key: WAYLINE_CONTACT
+        sync: false
+
+      # Signs session tokens. 32+ random bytes: openssl rand -hex 32
+      - key: AUTH_SECRET
+        generateValue: true
+
+      - key: LOG_FORMAT
+        value: json
+
+      # MONGO_URI is deliberately absent. Without it the demo uses the
+      # in-memory store: planning works, nothing persists, and a restart
+      # is a clean slate - which is what a public demo should be.
