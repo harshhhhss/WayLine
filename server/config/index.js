@@ -208,6 +208,24 @@ export const envSchema = z.object({
    * doing it BY ACCIDENT, so the override exists but has to be chosen.
    */
   ALLOW_PUBLIC_SERVICES_IN_PRODUCTION: boolean(false),
+
+  /*
+   * The public demo, declared rather than improvised.
+   *
+   * The deployed demo has to run `LLM_PROVIDER=mock`, because a public
+   * URL with a real model key behind it is an open invoice. But
+   * NODE_ENV=production plus mock is exactly the mistake the audit
+   * exists to catch - someone shipping sample data believing it is
+   * real - so it cannot simply be allowed through.
+   *
+   * This flag is the difference between "allowed" and "allowed because
+   * you said so, in writing, and the whole product now says so too".
+   * It permits mock in production and NOTHING ELSE: the public-services
+   * guard, CORS, AUTH_SECRET and the contact requirement are all
+   * untouched. In exchange it is loud - logged at startup, reported by
+   * /api/health, and rendered as a banner on every plan.
+   */
+  WAYLINE_DEMO_MODE: boolean(false),
 });
 
 /* ------------------------------------------------------------------ *
@@ -338,10 +356,30 @@ export function auditConfig(config, env = process.env) {
   }
 
   if (isProduction && config.LLM_PROVIDER === 'mock') {
-    fatal.push(
-      'LLM_PROVIDER=mock returns the same sample places for every request. ' +
-        'That is a demo mode, not a production configuration.'
-    );
+    const text =
+      'LLM_PROVIDER=mock returns sample places rather than model ' +
+      'suggestions. That is a demo mode, not a production configuration.';
+
+    if (config.WAYLINE_DEMO_MODE) {
+      /*
+       * Downgraded to a warning, never silently. The flag is an
+       * explicit statement that this instance is a demo, and the
+       * warning still appears in the startup log so nobody reads a
+       * clean boot as a real deployment.
+       */
+      warnings.push(
+        `${text}
+` +
+          `  Allowed because WAYLINE_DEMO_MODE is set. Every plan this ` +
+          `instance returns is sample data and is labelled as such in the UI ` +
+          `and in /api/health.`
+      );
+    } else {
+      fatal.push(
+        `${text} If this really is a public demo, set WAYLINE_DEMO_MODE=true ` +
+          `so the product says so out loud.`
+      );
+    }
   }
 
   if (isProduction && !config.AUTH_SECRET) {

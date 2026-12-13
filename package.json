@@ -1,0 +1,25 @@
+{
+  "name": "wayline",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Plan the route. Check the facts. An LLM proposes places, OpenStreetMap verifies them, a deterministic optimizer schedules them.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "verify": "node scripts/verify.mjs",
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "test": "npm --prefix server test",
+    "build": "npm --prefix client run build",
+    "test:ui": "npm --prefix client run test:ui",
+    "smoke": "node scripts/smoke-demo.mjs"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/harshhhhss/WayLine.git"
+  }
+}

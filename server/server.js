@@ -40,7 +40,7 @@ import widgetRouter from './routes/widget.js';
 import { describeLlm, isLlmConfigured } from './services/llm/index.js';
 import { describeProviders } from './services/providers/index.js';
 import { hasAffiliate } from './services/providers/deeplinks.js';
-import { hasContact, userAgent } from './services/identity.js';
+import { requireContact, userAgent } from './services/identity.js';
 import { logger } from './services/logger.js';
 
 const app = express();
@@ -267,12 +267,19 @@ async function start() {
   // actually answered rather than whether a URI happened to be set.
   await initStore();
 
-  if (!hasContact()) {
-    logger.warn(
-      `WAYLINE_CONTACT is not set, so outbound requests identify as ` +
-        `"${userAgent()}". Nominatim, Overpass and Wikimedia ask for a contact ` +
-        `so they can reach a human before blocking traffic.`
-    );
+  /*
+   * Fatal in production, a warning here. See services/identity.js: a
+   * deployed instance is making sustained automated requests to donated
+   * infrastructure, and a contact address is the condition attached to
+   * that. Refusing to start is the honest response to declining it.
+   */
+  const contactProblem = requireContact();
+  if (contactProblem) {
+    if (contactProblem.fatal) {
+      logger.error(contactProblem.message);
+      process.exit(1);
+    }
+    logger.warn(contactProblem.message);
   }
 
   if (!isLlmConfigured()) {

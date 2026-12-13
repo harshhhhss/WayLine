@@ -19,9 +19,12 @@
  * the `corrected` path gets exercised too.
  *
  * HONESTY
- * This is sample data and the product says so: `LLM_PROVIDER=mock` is
- * reported by /api/health, and config/index.js makes it a FATAL
- * misconfiguration in production. It must never be mistaken for a plan.
+ * This is sample data and the product says so in four places: the
+ * banner on the trip itself, `demoMode` on the plan response,
+ * /api/health, and the startup log. config/index.js treats mock in
+ * production as FATAL unless WAYLINE_DEMO_MODE is explicitly set, which
+ * is the public demo declaring itself rather than slipping through.
+ * It must never be mistaken for a real plan.
  */
 
 /**
@@ -69,15 +72,100 @@ const LIBRARY = {
     { name: 'Johari Bazaar', localName: 'जौहरी बाज़ार', category: 'Shopping', lat: 26.9188, lng: 75.8265, durationMin: 60, priority: 3 },
     { name: 'Nahargarh Fort', localName: 'नाहरगढ़ क़िला', category: 'Nature', lat: 26.9374, lng: 75.8153, durationMin: 90, priority: 3 },
   ],
+
+  istanbul: [
+    { name: 'Hagia Sophia', localName: 'Ayasofya', category: 'History', lat: 41.0086, lng: 28.9802, durationMin: 90, priority: 5 },
+    { name: 'Sultan Ahmed Mosque', localName: 'Sultanahmet Camii', category: 'History', lat: 41.0054, lng: 28.9768, durationMin: 60, priority: 5 },
+    { name: 'Topkapi Palace', localName: 'Topkapı Sarayı', category: 'History', lat: 41.0115, lng: 28.9834, durationMin: 120, priority: 5 },
+    { name: 'Grand Bazaar', localName: 'Kapalıçarşı', category: 'Shopping', lat: 41.0108, lng: 28.9680, durationMin: 90, priority: 4 },
+    { name: 'Basilica Cistern', localName: 'Yerebatan Sarnıcı', category: 'History', lat: 41.0084, lng: 28.9779, durationMin: 45, priority: 4 },
+    { name: 'Galata Tower', localName: 'Galata Kulesi', category: 'History', lat: 41.0256, lng: 28.9744, durationMin: 45, priority: 4 },
+    { name: 'Spice Bazaar', localName: 'Mısır Çarşısı', category: 'Food', lat: 41.0165, lng: 28.9707, durationMin: 60, priority: 3 },
+    { name: 'Suleymaniye Mosque', localName: 'Süleymaniye Camii', category: 'History', lat: 41.0162, lng: 28.9639, durationMin: 60, priority: 3 },
+  ],
+
+  rome: [
+    { name: 'Colosseum', localName: 'Colosseo', category: 'History', lat: 41.8902, lng: 12.4922, durationMin: 120, priority: 5 },
+    { name: 'Roman Forum', localName: 'Foro Romano', category: 'History', lat: 41.8925, lng: 12.4853, durationMin: 90, priority: 5 },
+    { name: 'Pantheon', localName: 'Pantheon', category: 'History', lat: 41.8986, lng: 12.4769, durationMin: 45, priority: 5 },
+    { name: 'Trevi Fountain', localName: 'Fontana di Trevi', category: 'History', lat: 41.9009, lng: 12.4833, durationMin: 30, priority: 4 },
+    { name: 'Vatican Museums', localName: 'Musei Vaticani', category: 'Art & Museums', lat: 41.9065, lng: 12.4536, durationMin: 180, priority: 5 },
+    { name: "St Peter's Basilica", localName: 'Basilica di San Pietro', category: 'History', lat: 41.9022, lng: 12.4539, durationMin: 90, priority: 4 },
+    { name: 'Trastevere', localName: 'Trastevere', category: 'Food', lat: 41.8893, lng: 12.4694, durationMin: 90, priority: 4 },
+    { name: "Campo de' Fiori", localName: "Campo de' Fiori", category: 'Food', lat: 41.8956, lng: 12.4723, durationMin: 60, priority: 3 },
+  ],
+
+  marrakesh: [
+    { name: 'Jemaa el-Fnaa', localName: 'ساحة جامع الفناء', category: 'Food', lat: 31.6258, lng: -7.9891, durationMin: 90, priority: 5 },
+    { name: 'Koutoubia Mosque', localName: 'مسجد الكتبية', category: 'History', lat: 31.6238, lng: -7.9937, durationMin: 45, priority: 5 },
+    { name: 'Bahia Palace', localName: 'قصر الباهية', category: 'History', lat: 31.6216, lng: -7.9830, durationMin: 75, priority: 5 },
+    { name: 'Jardin Majorelle', localName: 'حديقة ماجوريل', category: 'Nature', lat: 31.6417, lng: -8.0033, durationMin: 75, priority: 4 },
+    { name: 'Saadian Tombs', localName: 'قبور السعديين', category: 'History', lat: 31.6177, lng: -7.9892, durationMin: 45, priority: 3 },
+    { name: 'El Badi Palace', localName: 'قصر البديع', category: 'History', lat: 31.6180, lng: -7.9860, durationMin: 60, priority: 3 },
+    { name: 'Le Jardin Secret', localName: 'الحديقة السرية', category: 'Nature', lat: 31.6306, lng: -7.9889, durationMin: 45, priority: 3 },
+  ],
+
+  hanoi: [
+    { name: 'Hoan Kiem Lake', localName: 'Hồ Hoàn Kiếm', category: 'Nature', lat: 21.0287, lng: 105.8524, durationMin: 60, priority: 5 },
+    { name: 'Temple of Literature', localName: 'Văn Miếu', category: 'History', lat: 21.0288, lng: 105.8355, durationMin: 75, priority: 5 },
+    { name: 'Hanoi Old Quarter', localName: 'Phố cổ Hà Nội', category: 'Food', lat: 21.0345, lng: 105.8510, durationMin: 90, priority: 5 },
+    { name: 'Ho Chi Minh Mausoleum', localName: 'Lăng Chủ tịch Hồ Chí Minh', category: 'History', lat: 21.0368, lng: 105.8347, durationMin: 60, priority: 4 },
+    { name: 'Tran Quoc Pagoda', localName: 'Chùa Trấn Quốc', category: 'History', lat: 21.0477, lng: 105.8377, durationMin: 45, priority: 3 },
+    { name: 'Dong Xuan Market', localName: 'Chợ Đồng Xuân', category: 'Shopping', lat: 21.0381, lng: 105.8498, durationMin: 60, priority: 3 },
+    { name: 'One Pillar Pagoda', localName: 'Chùa Một Cột', category: 'History', lat: 21.0359, lng: 105.8337, durationMin: 30, priority: 3 },
+  ],
+
+  reykjavik: [
+    { name: 'Hallgrimskirkja', localName: 'Hallgrímskirkja', category: 'History', lat: 64.1417, lng: -21.9266, durationMin: 45, priority: 5 },
+    { name: 'Harpa', localName: 'Harpa', category: 'Art & Museums', lat: 64.1505, lng: -21.9327, durationMin: 45, priority: 4 },
+    { name: 'Sun Voyager', localName: 'Sólfar', category: 'Art & Museums', lat: 64.1475, lng: -21.9224, durationMin: 20, priority: 3 },
+    { name: 'Perlan', localName: 'Perlan', category: 'Nature', lat: 64.1286, lng: -21.9189, durationMin: 90, priority: 4 },
+    { name: 'Laugavegur', localName: 'Laugavegur', category: 'Shopping', lat: 64.1442, lng: -21.9270, durationMin: 60, priority: 3 },
+    { name: 'National Museum of Iceland', localName: 'Þjóðminjasafn Íslands', category: 'Art & Museums', lat: 64.1417, lng: -21.9496, durationMin: 90, priority: 4 },
+    { name: 'Reykjavik Old Harbour', localName: 'Gamla höfnin', category: 'Food', lat: 64.1512, lng: -21.9430, durationMin: 60, priority: 3 },
+  ],
 };
 
-/** Normalise a destination to a library key. "Kyoto, Japan" -> "kyoto". */
+/**
+ * The names people actually type, mapped to one library key.
+ *
+ * Autocomplete commits the endonym, so the destination that reaches
+ * here is as often "Roma" or "Lisboa" as "Rome" or "Lisbon". Without
+ * these a user who picked the city from our own suggestion list would
+ * fall through to the generic filler - the demo looking broken
+ * precisely for the people who used it correctly.
+ */
+const ALIASES = {
+  roma: 'rome',
+  marrakech: 'marrakesh',
+  marrakush: 'marrakesh',
+  lisboa: 'lisbon',
+  'ha noi': 'hanoi',
+  istanbul: 'istanbul',
+  'reykjavik': 'reykjavik',
+  kioto: 'kyoto',
+  jaypur: 'jaipur',
+};
+
+/**
+ * Normalise a destination to a library key. "Kyoto, Japan" -> "kyoto".
+ *
+ * Diacritics are folded through NFD before the non-letter strip, so
+ * "Reykjavík" becomes "reykjavik" rather than "reykjavk" - the old
+ * version deleted the accented character outright and could never match
+ * its own library entry.
+ */
 function libraryKey(destination) {
-  return String(destination || '')
+  const base = String(destination || '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
     .toLowerCase()
     .split(',')[0]
     .replace(/[^a-z\s-]/g, '')
+    .replace(/\s+/g, ' ')
     .trim();
+
+  return ALIASES[base] || base;
 }
 
 /**

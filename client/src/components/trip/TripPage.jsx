@@ -336,6 +336,32 @@ export default function TripPage({
 
   return (
     <div className="pb-12">
+      {/*
+        * THE DEMO SAYS SO, ON THE PLAN ITSELF.
+        *
+        * The public demo runs without a model key, so the places come
+        * from a curated sample library rather than from a model. Every
+        * other claim on this page - the verification score, the
+        * provenance receipts, the optimizer's saving - is still real
+        * and still computed from these places, which is exactly why
+        * the banner has to be here: the page looks entirely credible,
+        * and the one thing that is not real about it is invisible
+        * without being stated.
+        */}
+      {trip?.meta?.demoMode ? (
+        <div
+          className="border-b border-estimate bg-estimate-bg px-4 py-2.5 text-center text-[13px] text-estimate-text sm:px-6"
+          data-testid="demo-banner"
+          role="status"
+        >
+          <strong className="font-semibold">Demo mode: sample places.</strong>{' '}
+          No model key is configured, so the places come from a curated
+          sample list. They are still checked against OpenStreetMap, and the
+          times, route and score below are computed the same way as a real
+          trip.
+        </div>
+      ) : null}
+
       <SummaryBar
         trip={trip}
         onEditSearch={onEditSearch}

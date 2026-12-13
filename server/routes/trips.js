@@ -11,6 +11,7 @@ import {
   bookingsToEvents,
   itineraryToEvents,
 } from '../services/ics.js';
+import { config } from '../config/index.js';
 import { hasAffiliate } from '../services/providers/deeplinks.js';
 import { isDateString, todayISO } from '../services/providers/time.js';
 
@@ -283,6 +284,17 @@ export async function buildPlan(value, { onStage } = {}) {
     cost,
     meta: {
       model: process.env.GEMINI_MODEL || 'gemini-flash-lite-latest',
+      /*
+       * THE RESPONSE SAYS WHAT PRODUCED IT.
+       *
+       * On the public demo there is no model key, so the places come
+       * from a curated sample library. That is a fine thing to show a
+       * stranger and a terrible thing to let them mistake for a real
+       * plan, so it is declared here, on the payload itself, rather
+       * than left to be inferred from a health endpoint nobody reads.
+       * The trip page renders it as a banner.
+       */
+      demoMode: config.LLM_PROVIDER === 'mock',
       multiCity: plan.cities.length > 1,
       // How much of this itinerary is actually backed by the gazetteer.
       geocoding: plan.geoStats,
