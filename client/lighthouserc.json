@@ -10,36 +10,51 @@
     "The assertions below are deliberately LOOSE and advisory. The job's",
     "purpose is to produce a report you can read and compare over time, not",
     "to fail a build because a runner was busy. Tighten them once there is a",
-    "baseline from a few dozen runs on the same hardware."
+    "baseline from a few dozen runs on the same hardware.",
+    "",
+    "startServerReadyPattern is \"Local\", not \"Local:\". Vite colourises",
+    "  its startup banner even when its output is piped, so the bytes are",
+    "  ESC[1m Local ESC[22m : - the word and the colon are not adjacent and",
+    "  a \"Local:\" pattern can never match. lhci then waits the full 60s",
+    "  timeout on every run and starts measuring against a server it never",
+    "  confirmed was up.",
+    "",
+    "DO NOT PUT COMMENT KEYS INSIDE `assert.assertions`. Every key in that",
+    "object is read as an audit or category id, so a `//` key becomes an",
+    "assertion against an audit named `//`, which cannot exist and therefore",
+    "always fails with \"is not a known audit\". Three of them sat in there",
+    "and failed the Lighthouse job on every single run, regardless of the",
+    "scores. Comments about an assertion belong here, keyed by audit name.",
+    "",
+    "accessibility, best-practices, seo: stable and ours to control, so they",
+    "  are held high and are errors.",
+    "performance: runner-dependent, so it only warns.",
+    "cumulative-layout-shift: a real regression signal and not noisy.",
+    "total-blocking-time, largest-contentful-paint: swing with runner load;",
+    "  reported in the artifact, never enforced."
   ],
 
   "ci": {
     "collect": {
       "numberOfRuns": 3,
       "startServerCommand": "npx vite preview --port 4173 --strictPort",
-      "startServerReadyPattern": "Local:",
+      "startServerReadyPattern": "Local",
       "startServerReadyTimeout": 60000,
       "url": ["http://localhost:4173/"],
       "settings": {
         "preset": "desktop",
         "chromeFlags": "--no-sandbox --headless=new",
-        "//": "Only the landing page. The trip page needs seeded localStorage, which Lighthouse cannot provide - see docs/unverified.md.",
         "skipAudits": ["uses-http2", "canonical"]
       }
     },
 
     "assert": {
       "assertions": {
-        "//": "Accessibility and best-practices are stable and ours to control, so they are held high. Performance is runner-dependent and only warns.",
         "categories:accessibility": ["error", { "minScore": 0.95 }],
         "categories:best-practices": ["error", { "minScore": 0.95 }],
         "categories:seo": ["error", { "minScore": 0.9 }],
         "categories:performance": ["warn", { "minScore": 0.8 }],
-
-        "//2": "Layout stability is a real regression signal and is not noisy.",
         "cumulative-layout-shift": ["error", { "maxNumericValue": 0.1 }],
-
-        "//3": "These two swing with runner load; reported, never enforced.",
         "total-blocking-time": "off",
         "largest-contentful-paint": "off",
         "unused-javascript": "off",
@@ -49,7 +64,6 @@
     },
 
     "upload": {
-      "//": "Public temporary storage gives a shareable report URL per run with no account. The raw .report.json is also uploaded as a workflow artifact, which is what to diff.",
       "target": "temporary-public-storage"
     }
   }
