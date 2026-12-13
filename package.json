@@ -15,7 +15,8 @@
     "test": "npm --prefix server test",
     "build": "npm --prefix client run build",
     "test:ui": "npm --prefix client run test:ui",
-    "smoke": "node scripts/smoke-demo.mjs"
+    "smoke": "node scripts/smoke-demo.mjs",
+    "capture:docs": "npm --prefix client exec -- node scripts/capture-docs.mjs"
   },
   "license": "MIT",
   "repository": {
