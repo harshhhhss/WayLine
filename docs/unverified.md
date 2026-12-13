@@ -7,7 +7,7 @@ Two states only. **Verified** means it was executed and the evidence is
 named. **Unverified** means it was not, and the exact check is linked.
 There is no "probably fine".
 
-Last reviewed: 2026-12-13.
+Last reviewed: 2026-12-13 (after the first CI runs).
 
 ---
 
@@ -23,15 +23,15 @@ Last reviewed: 2026-12-13.
 | 6 | **Gemini (tweak prompting)** | ❌ Unverified | `buildTweakPrompt` is asserted for content and the parse/apply path is tested with recorded payloads, but **no real Gemini response has been through `parseTweakResponse`**. Check: set `GEMINI_API_KEY`, `LLM_PROVIDER=gemini`, and run a tweak from the trip page. Expect the diff to appear and the operations to name real stops. |
 | 7 | **`LLM_PROVIDER=mock`** | ✅ Verified | Plans and handles tweaks by rule; CI and the keyless demo both run on it. |
 | 8 | **In-memory store** | ✅ Verified | 23-test store contract + 26 tenancy tests + 19 v1 API tests. |
-| 9 | **Mongo store** (`stores/mongo.js`) | ❌ Unverified locally — **runs in CI** | Never executed here (no Docker, no `mongod`, in-process fallback blocked). The **same 23-test contract** the memory store passes, plus 10 Mongo-specific tests, are written and run in the CI `mongo` job against a `mongo:7` service container. CI fails the build if they skip. To run locally: [checklist §2](./verification-checklists.md#2-mongodb-integration). |
+| 9 | **Mongo store** (`stores/mongo.js`) | ✅ **Verified in CI** | Still never executed on this machine (no Docker, no `mongod`, the in-process fallback blocked by the sandbox). But the CI `mongo` job **passed on run #3**, against a real `mongo:7` service container, with the guard step confirming the suite did not skip. That is the first time the Mongo store has run against a real database anywhere. To run it locally: [checklist §2](./verification-checklists.md#2-mongodb-integration). |
 | 10 | **Mapbox geocoding** | ❌ Unverified | No token. Written from docs. **Highest-risk item.** [Checklist §3a–3b](./verification-checklists.md#3-mapbox-adapters) — §3b in particular, because if proximity *filters* instead of biasing, `unconfirmed` results silently become `confirmed`. |
 | 11 | **Mapbox routing** | ❌ Unverified | No token. [Checklist §3c](./verification-checklists.md#3c-routing). Low blast radius: every failure falls back to the straight-line estimate and `ROUTING_PROVIDER` defaults to `none`. |
 | 12 | **Mapbox tiles** | ❌ Unverified | No token. [Checklist §3d](./verification-checklists.md#3d-tiles) — including the check that the token never reaches the browser, which is a release blocker if it fails. |
 | 13 | **OSRM routing** | ❌ Unverified | No instance. Check `/table` response shape against your own server. There is deliberately **no default URL**: OSRM's public demo server is not licensed for production. |
 | 14 | **OSM tiles via the proxy** | ✅ Verified | Real tiles render in the trip-page screenshots through `/api/tiles`. |
 | 15 | **Docker images** | ❌ Unverified | Docker not installed (`command not found`). Neither image has been built. [Checklist §1](./verification-checklists.md#1-docker-images) — five checks, including non-root, SIGTERM under 2 s, and the SPA fallback. |
-| 16 | **CI workflow** | ⚠️ Partly verified — **one real bug found and fixed** | Every *command* has been run by hand locally (see below). The **workflow file itself has never executed on GitHub**; `act` is not installed. Reading it found a guaranteed failure: the final step of the `mongo` job ended with an unterminated double quote, so bash exited 2 on every run regardless of the tests. Every `run:` block is now extracted and checked with `bash -n`; all seven parse. That proves syntax, not behaviour - the first push is still the first real execution. |
-| 17 | **Lighthouse CI job** | ⚠️ Partly verified | `lhci healthcheck` passes and the config is accepted ("Configuration file found"). The **autorun has never completed**; no score from this machine is quoted anywhere. |
+| 16 | **CI workflow** | ⚠️ **Has run — 3 of 5 jobs green** | Run #3 on `main`: server tests, client build and the real-MongoDB job all passed. Playwright and Lighthouse failed; both causes were found and fixed (see below), but **the fixes have not themselves been through CI**. The unterminated quote in the `mongo` job, found earlier by reading the file, is confirmed fixed by that job passing. |
+| 17 | **Lighthouse CI job** | ⚠️ **Ran and failed; fixed locally** | Run #3 exited 1 and produced no reports at all. Two config bugs, both reproduced locally: comment keys inside `assert.assertions` became assertions against audits named `//`, and `startServerReadyPattern: "Local:"` can never match Vite's colourised banner. Both fixed; a local `lhci autorun` now reports all four categories at 1.00. **No score from this machine should be quoted as a CI result** - the runner is a different, busier machine. |
 | 18 | **Widget origin allow-list** | ❌ Unverified | The embed works end-to-end same-origin (branded, 8/8 verified, metered). The allow-list is **not exercised cross-origin** — same-origin sends no `Referer`, so the list is never consulted. Check: set `branding.allowedOrigins`, embed from an allowed origin (expect 200) and a disallowed one (expect 403), and confirm `frame-ancestors` matches. |
 | 19 | **Rate limiters** | ✅ Verified | The credential limiter tripped a real test run at 20 attempts/15 min and had to be made configurable. Per-key, tile and photo limiters exercised by the v1 and UI suites. |
 | 20 | **Production config guard** | ✅ Verified | Refuses to start on public infrastructure (exit 1, measured); starts cleanly on a full Mapbox config; 25 audit tests. |
@@ -137,6 +137,40 @@ its keyboard path (the handle is a real button, focusable, with an
 instructive label - checked in `tests/ui-check.mjs`), but no automated
 test performs a full pointer drag onto a tab. Simulated drags are flaky
 enough that a green one would not be evidence.
+
+---
+
+## The autocomplete check runs against a recorded response in CI
+
+`tests/ui-check.mjs` has one check that drives a live third party: the
+destination autocomplete calls `/api/places/suggest`, which calls
+Nominatim. It failed on every CI run.
+
+It is not a flaky test in the usual sense. Nominatim allows roughly one
+request a second per source and refuses the rest, and a GitHub runner
+shares its egress address with every other job on that host. The request
+is refused for reasons no change to this repository can affect.
+
+So the check now tries the live endpoint first, and when it answers
+nothing, serves the request from
+`client/tests/fixtures/places-suggest.json` and runs the same three
+assertions. What is under test is our combobox - that suggestions
+render, that ArrowDown sets `aria-activedescendant`, that Enter commits
+the highlighted option over what was typed - not Nominatim's uptime.
+
+**What this costs.** Nothing now proves, in CI, that the live suggest
+endpoint returns real places. That is a genuine reduction in coverage
+and it is stated here rather than hidden: the evidence line in every run
+names which source was used, so a fixture run cannot be mistaken for a
+live one, and a run where both paths come back empty is still a failure
+because that would mean the component is not rendering options it was
+handed.
+
+To check the live path by hand:
+
+```bash
+curl "http://localhost:5000/api/places/suggest?q=kyot&limit=6"
+```
 
 ---
 
