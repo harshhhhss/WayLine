@@ -1,0 +1,46 @@
+{
+  "//": [
+    "A RECORDED response from GET /api/places/suggest, kept so the",
+    "autocomplete check can test our own code when the live geocoder is",
+    "unavailable.",
+    "",
+    "Captured verbatim on 13 December 2026 from a local server against live",
+    "Nominatim, with the query 'Lisbon'. Two entries: the capture was",
+    "truncated mid-way through a third record, so that record was dropped",
+    "rather than completed by hand. Nothing here is invented.",
+    "",
+    "WHY A FIXTURE AT ALL. Nominatim allows roughly one request a second",
+    "per source and refuses anything beyond that. A CI runner shares its",
+    "egress address with every other job on the host, so the request is",
+    "refused for reasons that have nothing to do with this code - and a",
+    "check that fails for a reason the code cannot influence trains people",
+    "to ignore red builds.",
+    "",
+    "The check still tests everything that is ours: that suggestions",
+    "render, that ArrowDown sets aria-activedescendant, and that Enter",
+    "commits the highlighted option over what was typed. Only the third",
+    "party is stubbed. It is used ONLY as a fallback - a live answer is",
+    "always preferred, and the evidence line says which one was used."
+  ],
+  "query": "Lisbon",
+  "suggestions": [
+    {
+      "name": "Lisboa",
+      "label": "Lisboa, Portugal",
+      "context": "Portugal",
+      "lat": 38.7077507,
+      "lng": -9.1365919,
+      "kind": "city",
+      "settlement": true
+    },
+    {
+      "name": "Lisboa",
+      "label": "Lisboa, Portugal",
+      "context": "Portugal",
+      "lat": 38.9952469,
+      "lng": -9.1435928,
+      "kind": "county",
+      "settlement": true
+    }
+  ]
+}
